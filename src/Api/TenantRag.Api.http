@@ -1,0 +1,6 @@
+@TenantRag.Api_HostAddress = http://localhost:5255
+
+GET {{TenantRag.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
