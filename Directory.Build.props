@@ -4,6 +4,5 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <UseAppHost>false</UseAppHost>
   </PropertyGroup>
 </Project>
