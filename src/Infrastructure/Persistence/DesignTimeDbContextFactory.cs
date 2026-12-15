@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using TenantRag.Application.Tenancy;
 
 namespace TenantRag.Infrastructure.Persistence;
 
@@ -15,6 +16,6 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<App
         
         var options = new DbContextOptionsBuilder<AppDbContext>();
         AppDbContextOptions.Configure(options, connectionString);
-        return new AppDbContext(options.Options);
+        return new AppDbContext(options.Options, new TenantContext());
     }
 }

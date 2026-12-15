@@ -19,4 +19,7 @@
   <Folder Name="/tests/Domain.UnitTests/">
     <Project Path="tests/Domain.UnitTests/TenantRag.Domain.UnitTests.csproj" />
   </Folder>
+  <Folder Name="/tests/Infrastructure.IntegrationTests/">
+    <Project Path="tests/Infrastructure.IntegrationTests/TenantRag.Infrastructure.IntegrationTests.csproj" />
+  </Folder>
 </Solution>
