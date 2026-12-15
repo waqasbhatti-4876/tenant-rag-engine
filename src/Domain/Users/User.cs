@@ -7,7 +7,7 @@ public sealed class User : Entity, ITenantOwned
     public Guid TenantId { get; private set; }
     public string Email { get; private set; } = null!;
     public string PasswordHash { get; private set; } = null!;
-    public string displayName { get; private set; } = null!;
+    public string DisplayName { get; private set; } = null!;
     public UserRole Role { get; private set; }
     public int FailedLoginCount { get; private set; }
     public DateTimeOffset? LockoutUntil {get; private set; }
@@ -27,7 +27,7 @@ public sealed class User : Entity, ITenantOwned
             TenantId = tenantId,
             Email = email.Trim().ToLowerInvariant(),
             PasswordHash = passwordHash,
-            displayName = displayName.Trim(),
+            DisplayName = displayName.Trim(),
             Role = role,
             CreatedAt = now,
         };
@@ -45,7 +45,7 @@ public sealed class User : Entity, ITenantOwned
         }
     }
 
-    public void RecordSuccessfullLogin()
+    public void RecordSuccessfulLogin()
     {
         FailedLoginCount = 0;
         LockoutUntil = null;

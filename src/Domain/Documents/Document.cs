@@ -7,7 +7,7 @@ public sealed class Document : Entity, ITenantOwned
     public Guid TenantId { get; private set; }
     public Guid UploadedBy { get; private set; }
     public string FileName { get; private set; } = null!;
-    public string SotrageKey { get; private set; } = null!;
+    public string StorageKey{ get; private set; } = null!;
     public string Sha256 { get; private set; } = null!;
     public long SizeBytes { get; private set; }
     public int? PageCount { get; private set; }
@@ -21,7 +21,7 @@ public sealed class Document : Entity, ITenantOwned
 
     public static Document Create(Guid tenantId, Guid uploadedBy, string fileName, string sha256, long sizeBytes, DateTimeOffset now)
     {
-        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant is requried.", nameof(tenantId));
+        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant is required.", nameof(tenantId));
         if (uploadedBy == Guid.Empty) throw new ArgumentException("Uploader is required.", nameof(uploadedBy));
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentException.ThrowIfNullOrWhiteSpace(sha256);
@@ -37,7 +37,7 @@ public sealed class Document : Entity, ITenantOwned
             Status = DocumentStatus.Uploaded,
             CreatedAt = now
         };
-        document.SotrageKey = $"tenants/{tenantId}/documents/{document.Id}.pdf";
+        document.StorageKey= $"tenants/{tenantId}/documents/{document.Id}.pdf";
         return document;
     }
 

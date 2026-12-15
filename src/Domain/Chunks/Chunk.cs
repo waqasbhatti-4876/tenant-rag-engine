@@ -22,7 +22,7 @@ public sealed class Chunk : Entity, ITenantOwned
 
     public static Chunk CreateParent(Guid tenantId, Guid documentId, int ordinal, string? heading, string content, int tokenCount, int pageStart, int pageEnd, IReadOnlyList<BoundingBox> boundingBoxes)
     {
-        if (tenantId == Guid.Empty) throw new ArgumentException("Token is required.", nameof(tenantId));
+        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant is required.", nameof(tenantId));
         if (documentId ==  Guid.Empty) throw new ArgumentException("Document is required.", nameof(documentId));
 
         var chunk = new Chunk
@@ -66,7 +66,7 @@ public sealed class Chunk : Entity, ITenantOwned
         EmbeddingModel = model;
     }
 
-    public void SetContent(int ordinal, string content, int tokenCount, int pageStart, int pageEnd, IReadOnlyList<BoundingBox> boundingBoxes)
+    private void SetContent(int ordinal, string content, int tokenCount, int pageStart, int pageEnd, IReadOnlyList<BoundingBox> boundingBoxes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(ordinal);
         ArgumentException.ThrowIfNullOrWhiteSpace(content);
