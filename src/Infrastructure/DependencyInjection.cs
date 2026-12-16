@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 
+using TenantRag.Application.Auth;
 using TenantRag.Application.Tenancy;
+using TenantRag.Infrastructure.Auth;
 using TenantRag.Infrastructure.Persistence;
 using TenantRag.Infrastructure.Persistence.Interceptors;
 
@@ -13,6 +15,7 @@ public static class DependencyInjection
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appConnectionString);
 
+        services.AddSingleton(TimeProvider.System);
         services.AddScoped<TenantContext>();
         services.AddScoped<ITenantContext>(sp => sp.GetRequiredService<TenantContext>());
         services.AddScoped<TenantConnectionInterceptor>();
@@ -22,6 +25,9 @@ public static class DependencyInjection
            AppDbContextOptions.Configure(options, appConnectionString);
            options.AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>());
         });
+
+        services.AddSingleton<IPasswordHasher, PasswordHasher>();
+        services.AddScoped<IAuthService, AuthService>();
 
         return services;
     }

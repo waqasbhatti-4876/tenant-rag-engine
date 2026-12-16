@@ -16,6 +16,9 @@
     <Project Path="src/Worker/TenantRag.Worker.csproj" />
   </Folder>
   <Folder Name="/tests/" />
+  <Folder Name="/tests/Api.IntegrationTests/">
+    <Project Path="tests/Api.IntegrationTests/TenantRag.Api.IntegrationTests.csproj" />
+  </Folder>
   <Folder Name="/tests/Domain.UnitTests/">
     <Project Path="tests/Domain.UnitTests/TenantRag.Domain.UnitTests.csproj" />
   </Folder>
