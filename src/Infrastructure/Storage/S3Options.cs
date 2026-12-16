@@ -8,7 +8,7 @@ public sealed class S3Options
     public string? ServiceUrl { get; init; }
 
     public string Bucket { get; init; } = "";
-    public string Region { get; init; } = "use-east-1";
+    public string Region { get; init; } = "us-east-1";
 
     /// <summary>Local only (user-secrets). In AWS the EC2 instance role provides credentials, so leave both empty.</summary>
     public string? AccessKey { get; init; }

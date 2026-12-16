@@ -23,7 +23,6 @@
     <PackageVersion Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
     <!-- Security pin: JwtBearer brings 10.0.2, which has a known high-severity vulnerability -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
-    <PackageReference Include="AWSSDK.S3" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">
