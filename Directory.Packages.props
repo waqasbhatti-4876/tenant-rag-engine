@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
+    <PackageVersion Include="AWSSDK.S3" Version="4.1.100" />
   </ItemGroup>
   <ItemGroup Label="Data">
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
@@ -22,6 +23,7 @@
     <PackageVersion Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
     <!-- Security pin: JwtBearer brings 10.0.2, which has a known high-severity vulnerability -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageReference Include="AWSSDK.S3" />
   </ItemGroup>
 
   <ItemGroup Label="Testing">

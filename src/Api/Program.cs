@@ -1,8 +1,11 @@
+using System.Text.Json.Serialization;
+
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using TenantRag.Api.Auth;
+using TenantRag.Api.Documents;
 using TenantRag.Infrastructure;
 using TenantRag.Infrastructure.Persistence;
 
@@ -11,13 +14,17 @@ var builder = WebApplication.CreateBuilder(args);
 // ---- Services ----
 var appConnectionString = builder.Configuration.GetConnectionString("App")
     ?? throw new InvalidOperationException(
-        "Connection string 'App' is missing. Set it with: dotnet user-secret set \"ConnectionStrings:App\" \"...\" --project src/Api"
+        "Connection string 'App' is missing. Set it with: dotnet user-secrets set \"ConnectionStrings:App\" \"...\" --project src/Api"
     );
 
 builder.Services.AddInfrastructure(appConnectionString);
+builder.Services.AddDocumentStorage(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks().AddDbContextCheck<AppDbContext>("postgres", tags: ["ready"]);
+
+// Enums as text in JSON ("Ready", not 4), matching 05-api-contracts.md.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
 // Auth: JWT bearer tokens, validated on every request.
 builder
@@ -65,7 +72,7 @@ app.UseAuthorization();
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 // Liveness: the process answers. Readiness: its dependencies answer too
@@ -77,6 +84,7 @@ app.MapHealthChecks(
 
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
+api.MapDocumentEndpoints();
 
 app.Run();
 

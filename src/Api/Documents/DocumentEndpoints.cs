@@ -1,0 +1,121 @@
+using System.Security.Claims;
+using TenantRag.Api.Auth;
+using TenantRag.Application.Documents;
+using TenantRag.Domain.Documents;
+using TenantRag.Infrastructure.Documents;
+
+namespace TenantRag.Api.Documents;
+
+public static class DocumentEndpoints
+{
+    public static IEndpointRouteBuilder MapDocumentEndpoints(this IEndpointRouteBuilder routes)
+    {
+        var group = routes.MapGroup("/documents").WithTags("Documents");
+
+        group
+            .MapPost("/", UploadAsync)
+            // JWT in a header (not cookies) means no CSRF risk, so the form anti-forgery check is not needed.
+            .DisableAntiforgery()
+            // Kestrel's default limit is 30 MB; allow our 50 MB plus room for the multipart envelope.
+            .WithMetadata(
+                new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(
+                    DocumentService.MaxSizeBytes + 1024 * 1024
+                )
+            );
+
+        group.MapGet("/", ListAsync);
+
+        return routes;
+    }
+
+    private static async Task<IResult> UploadAsync(
+        IFormFile? file,
+        ClaimsPrincipal principal,
+        IDocumentService document,
+        CancellationToken cancellationToken
+    )
+    {
+        if (file is null || file.Length == 0)
+        {
+            return Problem(
+                StatusCodes.Status400BadRequest,
+                "No file",
+                "file_missing",
+                "Send the PDF in the form field 'file'."
+            );
+        }
+
+        var result = await document.UploadAsync(
+            new UploadRequest(
+                principal.GetUserId(),
+                file.FileName,
+                file.Length,
+                file.OpenReadStream
+            ),
+            cancellationToken
+        );
+
+        return result.Outcome switch
+        {
+            UploadOutcome.Accepted => Results.Accepted(
+                $"/api/v1/documents/{result.DocumentId}",
+                new UploadResponse(result.DocumentId!.Value, DocumentStatus.Uploaded)
+            ),
+            UploadOutcome.TooLarge => Problem(
+                StatusCodes.Status413PayloadTooLarge,
+                "File too large",
+                "file_too_large",
+                $"The maximum size {DocumentService.MaxSizeBytes / 1024 / 1024} MB."
+            ),
+            UploadOutcome.NotAPdf => Problem(
+                StatusCodes.Status415UnsupportedMediaType,
+                "Not a PDF",
+                "not_a_pdf",
+                "Only PDF files are supported."
+            ),
+            UploadOutcome.Duplicate => Problem(
+                StatusCodes.Status409Conflict,
+                "Duplicate document",
+                "duplicate_document",
+                "This file was already uploaded.",
+                new() { ["existingDocumentId"] = result.ExistingDocumentId }
+            ),
+            _ => throw new InvalidOperationException($"Unknown upload outcome {result.Outcome}."),
+        };
+    }
+
+    private static async Task<IResult> ListAsync(
+        IDocumentService documents,
+        CancellationToken cancellationToken,
+        DocumentStatus? status = null,
+        int page = 1,
+        int pageSize = 20
+    )
+    {
+        page = Math.Max(page, 1);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var result = await documents.ListAsync(status, page, pageSize, cancellationToken);
+        return Results.Ok(result);
+    }
+
+    private static IResult Problem(
+        int status,
+        string title,
+        string code,
+        string detail,
+        Dictionary<string, object?>? extra = null
+    )
+    {
+        var extensions = extra ?? [];
+        extensions["code"] = code;
+        return Results.Problem(
+            title: title,
+            statusCode: status,
+            detail: detail,
+            extensions: extensions
+        );
+    }
+}
+
+public sealed record UploadResponse(Guid Id, DocumentStatus Status);

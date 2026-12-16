@@ -1,0 +1,36 @@
+using TenantRag.Domain.Documents;
+
+namespace TenantRag.Application.Documents;
+
+public interface IDocumentService
+{
+    Task<UploadResult> UploadAsync(UploadRequest request, CancellationToken cancellationToken);
+
+    Task<DocumentPage> ListAsync(DocumentStatus? status, int page, int pageSize, CancellationToken cancellationToken);
+}
+
+/// <param name="OpenContent">Opens the uploaded file; may be called more than once (hash first, then store).</param>
+public sealed record UploadRequest(Guid UploadedBy, string FileName, long SizeBytes, Func<Stream> OpenContent);
+
+public enum UploadOutcome
+{
+    Accepted,
+    TooLarge,
+    NotAPdf,
+    Duplicate
+}
+
+public sealed record UploadResult(UploadOutcome Outcome, Guid? DocumentId = null, Guid? ExistingDocumentId = null);
+
+public sealed record DocumentSummary(
+    Guid Id,
+    string FileName,
+    DocumentStatus Status,
+    int? PageCount,
+    long SizeBytes,
+    string? Error,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? ReadyAt
+);
+
+public sealed record DocumentPage(IReadOnlyList<DocumentSummary> Items, int Total);
