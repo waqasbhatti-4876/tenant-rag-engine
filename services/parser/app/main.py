@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI):
     parser = PdfParser()
     parser.warm_up()
     app.state.parser = parser
-    logger.info("Parser read")
+    logger.info("Parser ready")
     yield
 
 app = FastAPI(title="TenantRag Parser", lifespan=lifespan)

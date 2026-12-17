@@ -28,7 +28,7 @@ class UnreadablePdferror(Exception):
 
 class TooManyPageserror(Exception):
     def __init__(self, page_count: int) -> None:
-        super().__init__(f"The PDF hase {page_count} pages; the limit is {MAX_PAGES}.")
+        super().__init__(f"The PDF has {page_count} pages; the limit is {MAX_PAGES}.")
         self.page_count = page_count
 
 class PdfParser:
