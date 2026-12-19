@@ -87,7 +87,7 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         // 150 sections of one short paragraph each → 150 children → requests of 100 and 50.
         var elements = Enumerable.Range(1, 150).SelectMany(i => new[]
         {
-            new ParsedElement(ParsedElementType.Heading, "$Section {i}", new BoundingBox(1, 72, 72, 200, 20)),
+            new ParsedElement(ParsedElementType.Heading, $"Section {i}", new BoundingBox(1, 72, 72, 200, 20)),
             new ParsedElement(ParsedElementType.Paragraph, $"Paragraph number {i}.", new BoundingBox(1, 72, 100, 400, 20))
         }).ToList();
         var document = await SeedDocumentAsync();

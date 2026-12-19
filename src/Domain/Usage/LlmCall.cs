@@ -14,7 +14,7 @@ public sealed class LlmCall : Entity, ITenantOwned
     public string Model { get; private set; } = null!;
     public int InputTokens { get; private set; }
     public int OutputTokens { get; private set; }
-    public int CacheReadkTokens { get; private set; }
+    public int CacheReadTokens { get; private set; }
     public int CacheWriteTokens { get; private set; }
     public decimal CostUsd { get; private set; }
     public int LatencyMs { get; private set; }
@@ -54,7 +54,7 @@ public sealed class LlmCall : Entity, ITenantOwned
             Model = model,
             InputTokens = inputTokens,
             OutputTokens = outputTokens,
-            CacheReadkTokens = cacheReadTokens,
+            CacheReadTokens = cacheReadTokens,
             CacheWriteTokens = cacheWriteTokens,
             CostUsd = costUsd,
             LatencyMs = latencyMs,

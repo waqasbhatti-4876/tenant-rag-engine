@@ -5,7 +5,6 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 
 using TenantRag.Application.Ingestion;
-using TenantRag.Infrastructure.Ingestion;
 using TenantRag.Infrastructure.Persistence.Configurations;
 
 namespace TenantRag.Infrastructure.Ingestion;
@@ -16,7 +15,7 @@ namespace TenantRag.Infrastructure.Ingestion;
 /// </summary>
 public sealed class OpenAiEmbeddingService(HttpClient http, IOptions<OpenAiOptions> options) : IEmbeddingService
 {
-    public readonly OpenAiOptions _options = options.Value;
+    private readonly OpenAiOptions _options = options.Value;
     public string Model => _options.EmbeddingModel;
 
     public async Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
@@ -33,12 +32,12 @@ public sealed class OpenAiEmbeddingService(HttpClient http, IOptions<OpenAiOptio
         response.EnsureSuccessStatusCode();
 
         var body = await response.Content.ReadFromJsonAsync<EmbeddingResponse>(cancellationToken)
-            ?? throw new InvalidOperationException("OpenAI return an empty response.");
+            ?? throw new InvalidOperationException("OpenAI returned an empty response.");
 
         // "index" says which input each vector belongs to; don't rely on the order of the list.
         var vectors = body.Data.OrderBy(d => d.Index).Select(d => d.Embedding).ToList();
         if (vectors.Count != texts.Count)
-            throw new InvalidOperationException($"OpenAI return {vectors.Count} vectors for {texts.Count} texts.");
+            throw new InvalidOperationException($"OpenAI returned {vectors.Count} vectors for {texts.Count} texts.");
         if (vectors.Any(v => v.Length != ChunkConfiguration.EmbeddingDimensions))
             throw new InvalidOperationException($"Expected vectors of {ChunkConfiguration.EmbeddingDimensions} numbers from {Model}.");
 

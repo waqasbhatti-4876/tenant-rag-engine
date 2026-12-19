@@ -93,7 +93,6 @@ public sealed class IngestDocumentJob(
 
         var chunks = chunker.Split(document.TenantId, document.Id, parsed);
 
-        // 10C: embed the child chunks here.
         document.StartEmbedding();
         await db.SaveChangesAsync(cancellationToken);
 

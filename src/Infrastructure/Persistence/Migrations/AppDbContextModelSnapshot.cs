@@ -233,9 +233,9 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<int>("CacheReadkTokens")
+                    b.Property<int>("CacheReadTokens")
                         .HasColumnType("integer")
-                        .HasColumnName("cache_readk_tokens");
+                        .HasColumnName("cache_read_tokens");
 
                     b.Property<int>("CacheWriteTokens")
                         .HasColumnType("integer")
