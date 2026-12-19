@@ -28,7 +28,7 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
         _acme = Tenant.Create("Acme", $"acme-{Guid.CreateVersion7():N}", 10m, Now);
         _globex = Tenant.Create("Globex", $"globex-{Guid.CreateVersion7():N}", 10m, Now);
         var alice = User.Create(_acme.Id, $"alice-{Guid.CreateVersion7():N}@globex.test", "hash", "Alice", UserRole.TenantUser, Now);
-        var bob = User.Create(_globex.Id, $"bob-{Guid.CreateVersion7():N}@globex.test","hash", "Bob", UserRole.TenantUser, Now);
+        var bob = User.Create(_globex.Id, $"bob-{Guid.CreateVersion7():N}@globex.test", "hash", "Bob", UserRole.TenantUser, Now);
         _acmeDocument = Document.Create(_acme.Id, alice.Id, "acme-policy.pdf", "aaa", 100, Now);
         _globexDocument = Document.Create(_globex.Id, bob.Id, "globex-secrets.pdf", "bbb", 100, Now);
 
@@ -55,7 +55,7 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
     public async Task No_tenant_sees_nothing()
     {
         await using var scope = db.CreateScope(tenantId: null);
-        var context =  scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         Assert.Empty(await context.Documents.ToListAsync(Ct));
         Assert.Empty(await context.Tenants.ToListAsync(Ct));
@@ -72,7 +72,7 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
             .IgnoreQueryFilters([AppDbContext.TenantFilter])
             .Where(d => d.Id == _globexDocument.Id)
             .ToListAsync(Ct);
-        
+
         Assert.Empty(documents);
     }
 
@@ -82,10 +82,10 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
         await using var scope = db.CreateScope(_acme.Id);
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var fileNames =  await context.Database
+        var fileNames = await context.Database
             .SqlQuery<string>($"SELECT file_name AS \"Value\" FROM documents")
             .ToListAsync(Ct);
-        
+
         Assert.Equal(["acme-policy.pdf"], fileNames);
     }
 
@@ -119,7 +119,27 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
         var fileNames = await context.Database
             .SqlQuery<string>($"SELECT file_name AS \"Value\" FROM documents")
             .ToListAsync(Ct);
-        
+
         Assert.Empty(fileNames);
+    }
+
+    [Fact]
+    public async Task Every_table_with_a_tenant_id_has_row_level_security()
+    {
+        //Catches a new table (like llm_calls) whose migration forgot the RLS policy.
+        await using var migrator = db.CreateMigrationContext();
+
+        var unprotected = await migrator.Database
+           .SqlQuery<string>($"""
+                SELECT c.relname AS "Value"
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
+                JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
+                WHERE c.relkind = 'r'
+                  AND NOT (c.relrowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))
+                """)
+           .ToListAsync(Ct);
+
+        Assert.Empty(unprotected);
     }
 }

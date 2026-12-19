@@ -8,12 +8,13 @@ using TenantRag.Application.Ingestion;
 using TenantRag.Application.Tenancy;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Documents;
+using TenantRag.Domain.Usage;
 using TenantRag.Infrastructure.Persistence;
 
 namespace TenantRag.Infrastructure.Ingestion;
 
 /// <summary>
-/// The background work after an upload: parse → chunk → save (03-ingestion-pipeline.md §4).
+/// The background work after an upload: parse → chunk → embed → save (03-ingestion-pipeline.md §4).
 /// Runs in the Worker, one DI scope per job. Safe to run again for the same document.
 /// </summary>
 public sealed class IngestDocumentJob(
@@ -22,12 +23,16 @@ public sealed class IngestDocumentJob(
     IDocumentStorage storage,
     IDocumentParser parser,
     DocumentChunker chunker,
+    IEmbeddingService embeddings,
     TimeProvider timeProvider,
     ILogger<IngestDocumentJob> logger
 )
 {
     /// <summary>The first run plus the 3 automatic retries below.</summary>
     public const int MaxAttempts = 4;
+
+    /// <summary>Child chunks per OpenAI request (03 §4.3).</summary>
+    public const int EmbeddingBatchSize = 100;
 
     // Parser/database briefly down: try again after 1, 5 and 15 minutes (03 §5).
     [AutomaticRetry(Attempts = MaxAttempts - 1, DelaysInSeconds = [60, 300, 900])]
@@ -92,12 +97,50 @@ public sealed class IngestDocumentJob(
         document.StartEmbedding();
         await db.SaveChangesAsync(cancellationToken);
 
+        await EmbedAsync(document, chunks, cancellationToken);
+
         await SaveAsync(document, chunks, cancellationToken);
 
         logger.LogInformation(
             "Document {DocumentId} is Ready: {ChunkCount} chunks in {Elapsed}",
             document.Id, chunks.Count, timeProvider.GetElapsedTime(started));
     }
+
+    /// <summary>
+    /// Only child chunks are searched by vector, so only they are embedded (ADR-002).
+    /// Each batch's cost is saved right away, so it is counted even if a later step fails.
+    /// </summary>
+    private async Task EmbedAsync(Document document, IReadOnlyList<Chunk> chunks, CancellationToken cancellationToken)
+    {
+        var title = Path.GetFileNameWithoutExtension(document.FileName);
+        var children = chunks.Where(c => c.Kind == ChunkKind.Child).ToList();
+
+        foreach (var batch in children.Chunk(EmbeddingBatchSize))
+        {
+            var started = timeProvider.GetTimestamp();
+            var result = await embeddings.EmbedAsync(batch.Select(c => ContextualText(title, c)).ToList(), cancellationToken);
+            var latency = timeProvider.GetElapsedTime(started);
+
+            for (var i = 0; i < batch.Length; i++)
+            {
+                batch[i].SetEmbedding(result.Vectors[i], embeddings.Model);
+            }
+
+            db.LlmCalls.Add(LlmCall.Create(
+                document.TenantId, LlmPurpose.EmbedIngest, embeddings.Model, result.Tokens, outputTokens: 0, result.CostUsd, (int)latency.TotalMilliseconds, timeProvider.GetUtcNow()
+            ));
+            await db.SaveChangesAsync(cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// What gets embedded: "{document title} > {section heading}\n{child text}" (03 §4.2), so a question
+    /// about the section also finds chunks that don't repeat its name. The stored content stays the plain text.
+    /// </summary>
+    public static string ContextualText(string documentTitle, Chunk child) =>
+        child.Heading is null
+            ? $"{documentTitle}\n{child.Content}"
+            : $"{documentTitle} > {child.Heading}\n{child.Content}";
 
     /// <summary>
     /// One transaction: remove chunks from an earlier, interrupted run, insert the new ones, mark Ready.

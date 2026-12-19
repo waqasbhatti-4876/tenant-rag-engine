@@ -62,7 +62,8 @@ builder
 // Secure by default: every endpoint needs a signed-in user unless it says AllowAnonymous.
 builder
     .Services.AddAuthorizationBuilder()
-    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+    .AddPolicy(Policies.TenantAdmin, policy => policy.RequireRole(Policies.TenantAdminRoles));
 
 var app = builder.Build();
 

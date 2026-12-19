@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 
+using Amazon.S3.Model;
+
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -11,6 +13,7 @@ using TenantRag.Api.Auth;
 using TenantRag.Api.IntegrationTests.Fakes;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
+using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.Auth;
@@ -60,6 +63,18 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         migrator.AddRange(tenant, user);
         await migrator.SaveChangesAsync();
         return (tenant, user);
+    }
+
+    /// <summary>A document of this user's tenant, put straight into the database (status changes via <paramref name="prepare"/>).</summary>
+    public async Task<Document> SeedDocumentAsync(User owner, Action<Document>? prepare = null)
+    {
+        var document = Document.Create(owner.TenantId, owner.Id, "seeded.pdf", Guid.CreateVersion7().ToString("N"), 100, DateTimeOffset.UtcNow);
+        prepare?.Invoke(document);
+
+        await using var migrator = _database.CreateMigrationContext();
+        migrator.Add(document);
+        await migrator.SaveChangesAsync();
+        return document;
     }
 
     /// <summary>An HttpClient already signed in as this user.</summary>

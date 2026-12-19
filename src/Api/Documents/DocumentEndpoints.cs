@@ -1,4 +1,5 @@
 using System.Security.Claims;
+
 using TenantRag.Api.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Domain.Documents;
@@ -24,6 +25,8 @@ public static class DocumentEndpoints
             );
 
         group.MapGet("/", ListAsync);
+
+        group.MapPost("/{id:guid}/retry", RetryAsync).RequireAuthorization(Policies.TenantAdmin);
 
         return routes;
     }
@@ -97,6 +100,31 @@ public static class DocumentEndpoints
 
         var result = await documents.ListAsync(status, page, pageSize, cancellationToken);
         return Results.Ok(result);
+    }
+
+    private static async Task<IResult> RetryAsync(
+        Guid id,
+        IDocumentService documents,
+        CancellationToken cancellationToken
+    )
+    {
+        return await documents.RetryAsync(id, cancellationToken) switch
+        {
+            RetryOutcome.Accepted => Results.Accepted($"/api/v1/documents/{id}"),
+            RetryOutcome.NotFound => Problem(
+                StatusCodes.Status404NotFound,
+                "Document not found",
+                "document_not_found",
+                "No document with this id."
+            ),
+            RetryOutcome.NotFailed => Problem(
+                StatusCodes.Status409Conflict,
+                "Document has not failed",
+                "document_not_failed",
+                "Only failed documents can be retried."
+            ),
+            var outcome => throw new InvalidOperationException($"Unknown retry outcome {outcome}")
+        };
     }
 
     private static IResult Problem(

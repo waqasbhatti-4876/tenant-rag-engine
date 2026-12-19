@@ -1,10 +1,13 @@
 using System.Reflection;
+
 using Microsoft.EntityFrameworkCore;
+
 using TenantRag.Application.Tenancy;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Common;
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
+using TenantRag.Domain.Usage;
 using TenantRag.Domain.Users;
 
 namespace TenantRag.Infrastructure.Persistence;
@@ -20,6 +23,7 @@ public sealed class AppDbContext(
     public DbSet<User> Users => Set<User>();
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<Chunk> Chunks => Set<Chunk>();
+    public DbSet<LlmCall> LlmCalls => Set<LlmCall>();
 
     // Read by the query filters on every query (EF re-evaluates it per DbContext instance).
     private Guid? CurrentTenantId => tenantContext.TenantId;

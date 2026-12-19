@@ -131,6 +131,23 @@ public sealed class DocumentService(
         return new DocumentPage(items, total);
     }
 
+    public async Task<RetryOutcome> RetryAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        // Tenant-filtered: another tenant's document is simply "not found" (05-api-contracts.md §1).
+        var document = await db.Documents.FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
+        if (document is null)
+            return RetryOutcome.NotFound;
+        if (document.Status != DocumentStatus.Failed)
+            return RetryOutcome.NotFailed;
+
+        document.ResetForRetry();
+        await db.SaveChangesAsync(cancellationToken);
+        ingestionQueue.Enqueue(document.TenantId, document.Id);
+
+        logger.LogInformation("Document {DocumentId} queued again after a failure.", document.Id);
+        return RetryOutcome.Accepted;
+    }
+
     private Task<Guid?> FindBySha256Async(string sha256, CancellationToken cancellationToken) =>
         db
             .Documents.Where(d => d.Sha256 == sha256)

@@ -8,6 +8,7 @@ using TenantRag.Application.Tenancy;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
+using TenantRag.Domain.Usage;
 using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.Ingestion;
 using TenantRag.Infrastructure.IntegrationTests.Fixtures;
@@ -27,6 +28,8 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
     ]);
 
     private readonly FakeStorage _storage = new();
+
+    private readonly FakeEmbedder _embedder = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -49,6 +52,52 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         Assert.Equal((1, 2), (parent.PageStart, parent.PageEnd));
         Assert.All(chunks.Where(c => c.Kind == ChunkKind.Child), c => Assert.Equal(parent.Id, c.ParentId));
         Assert.Contains(chunks, c => c.Kind == ChunkKind.Child && c.Content.StartsWith("| Year |", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Embeds_only_the_children_with_title_and_heading_and_records_the_cost()
+    {
+        var document = await SeedDocumentAsync();
+
+        await RunJobAsync(document.TenantId, document.Id, new FakeParser(TwoPages));
+
+        var (_, chunks) = await LoadAsync(document);
+
+        Assert.All(chunks.Where(c => c.Kind == ChunkKind.Child), c =>
+        {
+            Assert.Equal(FakeEmbedder.Dimensions, c.Embedding!.Length);
+            Assert.Equal(FakeEmbedder.ModelName, c.EmbeddingModel);
+        });
+        Assert.All(chunks.Where(c => c.Kind == ChunkKind.Parent), c => Assert.Null(c.Embedding));
+
+        // "report.pdf" → title "report"; the stored content stays without the prefix.
+        Assert.StartsWith("report > Results\n", _embedder.Texts[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(chunks, c => c.Content.StartsWith("report", StringComparison.Ordinal));
+
+        var call = Assert.Single(await LoadCallsAsync(document.TenantId));
+        Assert.Equal(LlmPurpose.EmbedIngest, call.Purpose);
+        Assert.Equal(FakeEmbedder.ModelName, call.Model);
+        Assert.Equal(_embedder.Texts.Count * 10, call.InputTokens);
+        Assert.Equal(call.InputTokens * 0.00000002m, call.CostUsd);
+    }
+
+    [Fact]
+    public async Task Sends_at_most_100_children_per_embedding_request()
+    {
+        // 150 sections of one short paragraph each → 150 children → requests of 100 and 50.
+        var elements = Enumerable.Range(1, 150).SelectMany(i => new[]
+        {
+            new ParsedElement(ParsedElementType.Heading, "$Section {i}", new BoundingBox(1, 72, 72, 200, 20)),
+            new ParsedElement(ParsedElementType.Paragraph, $"Paragraph number {i}.", new BoundingBox(1, 72, 100, 400, 20))
+        }).ToList();
+        var document = await SeedDocumentAsync();
+
+        await RunJobAsync(document.TenantId, document.Id, new FakeParser(new ParsedDocument(1, elements)));
+
+        Assert.Equal([100, 50], _embedder.BatchSizes);
+        Assert.Equal(2, (await LoadCallsAsync(document.TenantId)).Count);
+        var (saved, _) = await LoadAsync(document);
+        Assert.Equal(DocumentStatus.Ready, saved.Status);
     }
 
     [Fact]
@@ -146,6 +195,7 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
             _storage,
             parser,
             new DocumentChunker(new OpenAiTokenCounter()),
+            _embedder,
             TimeProvider.System,
             NullLogger<IngestDocumentJob>.Instance
         );
@@ -175,6 +225,33 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         var saved = await context.Documents.SingleAsync(d => d.Id == document.Id, Ct);
         var chunks = await context.Chunks.Where(c => c.DocumentId == document.Id).OrderBy(c => c.Ordinal).ToListAsync(Ct);
         return (saved, chunks);
+    }
+
+    private async Task<List<LlmCall>> LoadCallsAsync(Guid tenantId)
+    {
+        await using var scope = db.CreateScope(tenantId);
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().LlmCalls.ToListAsync(Ct);
+    }
+
+    /// <summary>Returns a fixed vector per text and bills 10 tokens per text, at the real price.</summary>
+    private sealed class FakeEmbedder : IEmbeddingService
+    {
+        public const string ModelName = "fake-embedding";
+        public const int Dimensions = 1536;
+
+        public string Model => ModelName;
+
+        public List<string> Texts { get; } = [];
+        public List<int> BatchSizes { get; } = [];
+
+        public Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
+        {
+            Texts.AddRange(texts);
+            BatchSizes.Add(texts.Count);
+            var tokens = texts.Count * 10;
+            var vectors = texts.Select(_ => Enumerable.Repeat(0.1f, Dimensions).ToArray()).ToList();
+            return Task.FromResult(new EmbeddingBatch(vectors, tokens, tokens * 0.02m / 1_000_000m));
+        }
     }
 
     private sealed class FakeParser : IDocumentParser

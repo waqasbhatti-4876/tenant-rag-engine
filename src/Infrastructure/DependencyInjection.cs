@@ -1,4 +1,4 @@
-using Amazon.Runtime;
+﻿using Amazon.Runtime;
 using Amazon.S3;
 
 using Hangfire;
@@ -138,6 +138,26 @@ public static class DependencyInjection
             http.BaseAddress = options.BaseUrl;
             http.Timeout = TimeSpan.FromSeconds(options.TimeOutSeconds);
         });
+
+        services
+            .AddOptions<OpenAiOptions>()
+            .Bind(configuration.GetSection(OpenAiOptions.SectionName))
+            .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), "OpenAI:ApiKey is required (user-secrets).")
+            .ValidateOnStart();
+
+        services
+            .AddHttpClient<IEmbeddingService, OpenAiEmbeddingService>(
+                (sp, http) => http.BaseAddress = sp.GetRequiredService<IOptions<OpenAiOptions>>().Value.BaseUrl
+            )
+            // Retries 429 (rate limit) and 5xx with growing delays, and honours Retry-After (03 §4.3).
+            .AddStandardResilienceHandler(options =>
+            {
+                options.Retry.MaxRetryAttempts = 5;
+                options.Retry.Delay = TimeSpan.FromSeconds(2);
+                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(60);
+                options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(120);
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromMinutes(5);
+            });
 
         services.AddSingleton<ITokenCounter, OpenAiTokenCounter>();
         services.AddSingleton<DocumentChunker>();
