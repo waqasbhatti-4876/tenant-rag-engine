@@ -18,6 +18,7 @@ public sealed class DocumentService(
     ITenantContext tenantContext,
     IDocumentStorage storage,
     IIngestionQueue ingestionQueue,
+    IDocumentStatusNotifier statusNotifier,
     TimeProvider timeProvider,
     ILogger<DocumentService> logger
 ) : IDocumentService
@@ -91,6 +92,8 @@ public sealed class DocumentService(
         // 4. Hand it to the Worker: parse, chunk, embed happen in the background.
         ingestionQueue.Enqueue(tenantId, document.Id);
 
+        await NotifyAsync(document, cancellationToken);
+
         logger.LogInformation(
             "Document {DocumentId} upload ({SizeBytes})",
             document.Id,
@@ -143,10 +146,17 @@ public sealed class DocumentService(
         document.ResetForRetry();
         await db.SaveChangesAsync(cancellationToken);
         ingestionQueue.Enqueue(document.TenantId, document.Id);
+        await NotifyAsync(document, cancellationToken);
 
         logger.LogInformation("Document {DocumentId} queued again after a failure.", document.Id);
         return RetryOutcome.Accepted;
     }
+
+    /// <summary>Other open tabs of this tenant see the new or retried document at once.</summary>
+    private Task NotifyAsync(Document document, CancellationToken cancellationToken) =>
+        statusNotifier.NotifyAsync(
+            new DocumentStatusChanged(document.TenantId, document.Id, document.Status, Progress: null, document.Error), cancellationToken
+        );
 
     private Task<Guid?> FindBySha256Async(string sha256, CancellationToken cancellationToken) =>
         db

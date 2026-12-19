@@ -8,6 +8,8 @@ using Microsoft.IdentityModel.Tokens;
 using TenantRag.Api.Auth;
 using TenantRag.Api.Documents;
 using TenantRag.Api.Health;
+using TenantRag.Api.Realtime;
+using TenantRag.Application.Documents;
 using TenantRag.Infrastructure;
 using TenantRag.Infrastructure.Persistence;
 
@@ -22,6 +24,11 @@ var appConnectionString = builder.Configuration.GetConnectionString("App")
 builder.Services.AddInfrastructure(appConnectionString);
 builder.Services.AddDocumentStorage(builder.Configuration);
 builder.Services.AddIngestionQueue(appConnectionString);
+// Live document status: Postgres NOTIFY (from Api or Worker) → listener → SignalR → browsers of that tenant.
+builder.Services.AddSignalR()
+    .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.AddSingleton<IDocumentStatusBroadcaster, SignalRDocumentStatusBroadcaster>();
+builder.Services.AddDocumentStatusListener(appConnectionString);
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks()
@@ -57,6 +64,22 @@ builder
             RoleClaimType = TenantClaimTypes.Role,
             ClockSkew = TimeSpan.FromSeconds(30),
         };
+
+        // Browsers cannot set headers on a WebSocket, so the hub takes the token from the query string
+        // (05 §6). Only for the hub; the "Microsoft.AspNetCore": "Warning" log level keeps URLs out of the logs.
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var token = context.Request.Query["access_token"].ToString();
+                if (token.Length > 0 && context.Request.Path.StartsWithSegments(ChatHub.Path))
+                {
+                    context.Token = token;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
     });
 
 // Secure by default: every endpoint needs a signed-in user unless it says AllowAnonymous.
@@ -91,6 +114,7 @@ app.MapHealthChecks(
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
 api.MapDocumentEndpoints();
+app.MapHub<ChatHub>(ChatHub.Path);
 
 app.Run();
 

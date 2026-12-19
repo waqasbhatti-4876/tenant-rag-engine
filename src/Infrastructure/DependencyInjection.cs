@@ -47,6 +47,7 @@ public static class DependencyInjection
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IDocumentService, DocumentService>();
+        services.AddScoped<IDocumentStatusNotifier, PostgresDocumentStatusNotifier>();
 
         return services;
     }
@@ -120,6 +121,21 @@ public static class DependencyInjection
         );
 
         services.AddScoped<IIngestionQueue, HangfireIngestionQueue>();
+        return services;
+    }
+    /// <summary>
+    /// Api only: listens for status changes from any process and passes them to the
+    /// <see cref="IDocumentStatusBroadcaster"/> the Api registers (SignalR).
+    /// </summary>
+    public static IServiceCollection AddDocumentStatusListener(this IServiceCollection services, string appConnectionString)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(appConnectionString);
+
+        services.AddSingleton(sp =>
+            ActivatorUtilities.CreateInstance<PostgresDocumentStatusListener>(sp, appConnectionString)
+        );
+        services.AddHostedService(sp => sp.GetRequiredService<PostgresDocumentStatusListener>());
+
         return services;
     }
 

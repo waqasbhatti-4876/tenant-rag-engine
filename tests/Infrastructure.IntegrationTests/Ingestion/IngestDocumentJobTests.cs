@@ -31,6 +31,8 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
 
     private readonly FakeEmbedder _embedder = new();
 
+    private readonly RecordingNotifier _notifier = new();
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -98,6 +100,44 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         Assert.Equal(2, (await LoadCallsAsync(document.TenantId)).Count);
         var (saved, _) = await LoadAsync(document);
         Assert.Equal(DocumentStatus.Ready, saved.Status);
+    }
+
+    [Fact]
+    public async Task Announces_every_status_with_the_embedding_progress()
+    {
+        // 150 children → 2 embedding batches → progress 0, 100/150, 1, then Ready.
+        var elements = Enumerable.Range(1, 150).SelectMany(i => new[]
+        {
+            new ParsedElement(ParsedElementType.Heading, $"Section {i}", new BoundingBox(1, 72, 72, 200, 20)),
+            new ParsedElement(ParsedElementType.Paragraph, $"Paragraph number {i}.", new BoundingBox(1, 72, 100, 400, 20)),
+        }).ToList();
+        var document = await SeedDocumentAsync();
+
+        await RunJobAsync(document.TenantId, document.Id, new FakeParser(new ParsedDocument(1, elements)));
+
+        Assert.All(_notifier.Changes, c => Assert.Equal((document.TenantId, document.Id), (c.TenantId, c.DocumentId)));
+        Assert.Equal([
+            (DocumentStatus.Parsing, null),
+            (DocumentStatus.Chunking, null),
+            (DocumentStatus.Embedding, 0),
+            (DocumentStatus.Embedding, 100.0 /150),
+            (DocumentStatus.Embedding, 1),
+            (DocumentStatus.Ready, 1),
+        ], _notifier.Changes.Select(c => (c.Status, c.Progress)).ToList<(DocumentStatus, double?)>()
+        );
+    }
+
+    [Fact]
+    public async Task Announces_a_failure_with_its_error()
+    {
+        var document = await SeedDocumentAsync();
+        var parser = new FakeParser(new DocumentRejectedException("Could not read PDF: the file is corrupt."));
+
+        await RunJobAsync(document.TenantId, document.Id, parser);
+
+        var last = _notifier.Changes[^1];
+        Assert.Equal(DocumentStatus.Failed, last.Status);
+        Assert.Equal("Could not read PDF: the file is corrupt.", last.Error);
     }
 
     [Fact]
@@ -196,6 +236,7 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
             parser,
             new DocumentChunker(new OpenAiTokenCounter()),
             _embedder,
+            _notifier,
             TimeProvider.System,
             NullLogger<IngestDocumentJob>.Instance
         );
@@ -251,6 +292,17 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
             var tokens = texts.Count * 10;
             var vectors = texts.Select(_ => Enumerable.Repeat(0.1f, Dimensions).ToArray()).ToList();
             return Task.FromResult(new EmbeddingBatch(vectors, tokens, tokens * 0.02m / 1_000_000m));
+        }
+    }
+
+    private sealed class RecordingNotifier : IDocumentStatusNotifier
+    {
+        public List<DocumentStatusChanged> Changes { get; } = [];
+
+        public Task NotifyAsync(DocumentStatusChanged change, CancellationToken cancellationToken)
+        {
+            Changes.Add(change);
+            return Task.CompletedTask;
         }
     }
 

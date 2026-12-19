@@ -24,6 +24,7 @@ public sealed class IngestDocumentJob(
     IDocumentParser parser,
     DocumentChunker chunker,
     IEmbeddingService embeddings,
+    IDocumentStatusNotifier statusNotifier,
     TimeProvider timeProvider,
     ILogger<IngestDocumentJob> logger
 )
@@ -56,6 +57,8 @@ public sealed class IngestDocumentJob(
 
         document.StartParsing();
         await db.SaveChangesAsync(cancellationToken);
+
+        await NotifyAsync(document, progress: null, cancellationToken);
 
         try
         {
@@ -91,14 +94,20 @@ public sealed class IngestDocumentJob(
         document.StartChunking(parsed.PageCount);
         await db.SaveChangesAsync(cancellationToken);
 
+        await NotifyAsync(document, progress: null, cancellationToken);
+
         var chunks = chunker.Split(document.TenantId, document.Id, parsed);
 
         document.StartEmbedding();
         await db.SaveChangesAsync(cancellationToken);
 
+        await NotifyAsync(document, progress: 0, cancellationToken);
+
         await EmbedAsync(document, chunks, cancellationToken);
 
         await SaveAsync(document, chunks, cancellationToken);
+
+        await NotifyAsync(document, progress: 1, cancellationToken);
 
         logger.LogInformation(
             "Document {DocumentId} is Ready: {ChunkCount} chunks in {Elapsed}",
@@ -114,6 +123,7 @@ public sealed class IngestDocumentJob(
         var title = Path.GetFileNameWithoutExtension(document.FileName);
         var children = chunks.Where(c => c.Kind == ChunkKind.Child).ToList();
 
+        var embedded = 0;
         foreach (var batch in children.Chunk(EmbeddingBatchSize))
         {
             var started = timeProvider.GetTimestamp();
@@ -129,6 +139,10 @@ public sealed class IngestDocumentJob(
                 document.TenantId, LlmPurpose.EmbedIngest, embeddings.Model, result.Tokens, outputTokens: 0, result.CostUsd, (int)latency.TotalMilliseconds, timeProvider.GetUtcNow()
             ));
             await db.SaveChangesAsync(cancellationToken);
+
+            //A progress bar for the UI: share of children embedded so far
+            embedded += batch.Length;
+            await NotifyAsync(document, progress: (double)embedded / children.Count, cancellationToken);
         }
     }
 
@@ -165,5 +179,11 @@ public sealed class IngestDocumentJob(
         var document = await db.Documents.FirstAsync(d => d.Id == documentId, CancellationToken.None);
         document.MarkFailed(error);
         await db.SaveChangesAsync(CancellationToken.None);
+        await NotifyAsync(document, progress: null, CancellationToken.None);
     }
+
+    /// <summary>Tells the browsers of this tenant (via the Api) after each saved status change.</summary>
+    private Task NotifyAsync(Document document, double? progress, CancellationToken cancellationToken) =>
+        statusNotifier.NotifyAsync(new DocumentStatusChanged(document.TenantId, document.Id, document.Status, progress, document.Error), cancellationToken);
+
 }

@@ -1,22 +1,27 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json.Serialization;
 
 using Amazon.S3.Model;
 
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 using TenantRag.Api.Auth;
 using TenantRag.Api.IntegrationTests.Fakes;
+using TenantRag.Api.Realtime;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.Auth;
+using TenantRag.Infrastructure.Documents;
 using TenantRag.Infrastructure.IntegrationTests.Fixtures;
 
 namespace TenantRag.Api.IntegrationTests;
@@ -81,11 +86,48 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<HttpClient> CreateClientForAsync(string email)
     {
         var client = CreateClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await LoginAsync(email));
+        return client;
+    }
+
+    /// <summary>Signs in through the real login endpoint and returns the access token.</summary>
+    public async Task<string> LoginAsync(string email)
+    {
+        using var client = CreateClient();
         var response = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(email, Password));
         response.EnsureSuccessStatusCode();
         var login = await response.Content.ReadFromJsonAsync<LoginResponse>();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.AccessToken);
-        return client;
+        return login!.AccessToken;
+    }
+
+    /// <summary>
+    /// A SignalR connection to the in-memory hub. Long polling, because the test server has no real
+    /// sockets; the hub code is the same for every transport. Not started yet.
+    /// </summary>
+    public HubConnection CreateHubConnection(string? accessToken) =>
+        new HubConnectionBuilder()
+            .WithUrl(
+                new Uri(Server.BaseAddress, ChatHub.Path.TrimStart('/')),
+                options =>
+                {
+                    options.HttpMessageHandlerFactory = _ => Server.CreateHandler();
+                    options.Transports = HttpTransportType.LongPolling;
+                    options.AccessTokenProvider = () => Task.FromResult(accessToken);
+                }
+            )
+            .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
+            .Build();
+
+
+    /// <summary>Waits until the Api listens for status changes; earlier NOTIFYs would be missed.</summary>
+    public Task WaitForStatusListenerAsync() =>
+        Services.GetRequiredService<PostgresDocumentStatusListener>().Listening.WaitAsync(TimeSpan.FromSeconds(15));
+
+    /// <summary>Announces a change the way the Worker does (Postgres NOTIFY).</summary>
+    public async Task AnnounceAsync(DocumentStatusChanged change)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<IDocumentStatusNotifier>().NotifyAsync(change, CancellationToken.None);
     }
 
     public override async ValueTask DisposeAsync()
