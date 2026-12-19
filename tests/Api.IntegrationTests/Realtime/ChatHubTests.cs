@@ -119,7 +119,7 @@ public sealed class ChatHubTests(ApiFactory api) : IClassFixture<ApiFactory>
     private static ChannelReader<DocumentStatusMessage> Inbox(HubConnection hub)
     {
         var inbox = Channel.CreateUnbounded<DocumentStatusMessage>();
-        hub.On<DocumentStatusMessage>(ChatHub.DocumentStatusMethod, mesage => inbox.Writer.TryWrite(mesage));
+        hub.On<DocumentStatusMessage>(ChatHub.DocumentStatusMethod, message => inbox.Writer.TryWrite(mesage));
         return inbox.Reader;
     }
 

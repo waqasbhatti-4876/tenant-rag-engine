@@ -61,6 +61,9 @@ public sealed class PostgresDocumentStatusListener(
                 }
             }
         }
+
+        queue.Writer.TryComplete();
+        await forwarding;
     }
 
     private async Task ListenAsync(ChannelWriter<DocumentStatusChanged> writer, CancellationToken cancellationToken)
@@ -115,7 +118,7 @@ public sealed class PostgresDocumentStatusListener(
         }
         catch (JsonException ex)
         {
-            logger.LogWarning(ex, "Ignored and unreadable document status message");
+            logger.LogWarning(ex, "Ignored an unreadable document status message");
             return null;
         }
     }

@@ -7,6 +7,13 @@ using Microsoft.Extensions.Logging;
 using TenantRag.Application.Documents;
 using TenantRag.Infrastructure.Persistence;
 
+namespace TenantRag.Infrastructure.Documents;
+
+/// <summary>
+/// Sends the change with Postgres NOTIFY. Every Api instance LISTENs on the channel
+/// (<see cref="PostgresDocumentStatusListener"/>), so the Worker needs no direct line to the Api
+/// and no extra message broker is needed (ADR-002: one Postgres for everything).
+/// </summary>
 public sealed class PostgresDocumentStatusNotifier(AppDbContext db, ILogger<PostgresDocumentStatusNotifier> logger) : IDocumentStatusNotifier
 {
     public const string Channel = "document_status";
@@ -34,7 +41,7 @@ public sealed class PostgresDocumentStatusNotifier(AppDbContext db, ILogger<Post
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Best effort: the status is already saved, the browser sees it on its next refresh.
-            logger.LogInformation(ex, "Could not announe status {Status} of document {DocumentId}", change.Status, change.DocumentId);
+            logger.LogWarning(ex, "Could not announe status {Status} of document {DocumentId}", change.Status, change.DocumentId);
         }
     }
 
