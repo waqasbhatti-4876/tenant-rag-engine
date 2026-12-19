@@ -1,8 +1,12 @@
 using System.Security.Cryptography;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+
 using Npgsql;
+
 using TenantRag.Application.Documents;
+using TenantRag.Application.Ingestion;
 using TenantRag.Application.Tenancy;
 using TenantRag.Domain.Documents;
 using TenantRag.Infrastructure.Persistence;
@@ -13,6 +17,7 @@ public sealed class DocumentService(
     AppDbContext db,
     ITenantContext tenantContext,
     IDocumentStorage storage,
+    IIngestionQueue ingestionQueue,
     TimeProvider timeProvider,
     ILogger<DocumentService> logger
 ) : IDocumentService
@@ -82,6 +87,9 @@ public sealed class DocumentService(
                 ExistingDocumentId: await FindBySha256Async(sha256, cancellationToken)
             );
         }
+
+        // 4. Hand it to the Worker: parse, chunk, embed happen in the background.
+        ingestionQueue.Enqueue(tenantId, document.Id);
 
         logger.LogInformation(
             "Document {DocumentId} upload ({SizeBytes})",

@@ -1,0 +1,212 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+
+using TenantRag.Application.Documents;
+using TenantRag.Application.Ingestion;
+using TenantRag.Application.Tenancy;
+using TenantRag.Domain.Chunks;
+using TenantRag.Domain.Documents;
+using TenantRag.Domain.Tenants;
+using TenantRag.Domain.Users;
+using TenantRag.Infrastructure.Ingestion;
+using TenantRag.Infrastructure.IntegrationTests.Fixtures;
+using TenantRag.Infrastructure.Persistence;
+
+namespace TenantRag.Infrastructure.IntegrationTests.Ingestion;
+
+/// <summary>The job against a real Postgres (with RLS); only the parser and the file store are fakes.</summary>
+public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<PostgresFixture>
+{
+    private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private static readonly ParsedDocument TwoPages = new(2, [
+        new ParsedElement(ParsedElementType.Heading, "Results", new BoundingBox(1, 72, 72, 200, 20)),
+        new(ParsedElementType.Paragraph, "Revenue grew by ten percent. Costs stayed flat.", new BoundingBox(1, 72, 100, 400, 40)),
+        new(ParsedElementType.Table, "| Year | Revenue |\n|---|---|\n| 2025 | 41.2m |", new BoundingBox(2, 72, 72, 400, 60)),
+    ]);
+
+    private readonly FakeStorage _storage = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Parses_chunks_and_saves_the_document_as_ready()
+    {
+        var document = await SeedDocumentAsync();
+        var parser = new FakeParser(TwoPages);
+
+        await RunJobAsync(document.TenantId, document.Id, parser);
+
+        var (saved, chunks) = await LoadAsync(document);
+        Assert.Equal(DocumentStatus.Ready, saved.Status);
+        Assert.Equal(2, saved.PageCount);
+        Assert.Equal(1, saved.Attempts);
+        Assert.NotNull(saved.ReadyAt);
+
+        var parent = Assert.Single(chunks, c => c.Kind == ChunkKind.Parent);
+        Assert.Equal("Results", parent.Heading);
+        Assert.Equal((1, 2), (parent.PageStart, parent.PageEnd));
+        Assert.All(chunks.Where(c => c.Kind == ChunkKind.Child), c => Assert.Equal(parent.Id, c.ParentId));
+        Assert.Contains(chunks, c => c.Kind == ChunkKind.Child && c.Content.StartsWith("| Year |", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_second_run_replaces_chunks_left_by_an_interrupted_run()
+    {
+        // Simulate a crash: the document got stuck in Embedding and an old chunk is still there.
+        var document = await SeedDocumentAsync(d => { d.StartParsing(); d.StartChunking(1); d.StartEmbedding(); });
+        var stale = Chunk.CreateParent(document.TenantId, document.Id, 0, null, "stale", 1, 1, 1, []);
+        await using (var migrator = db.CreateMigrationContext())
+        {
+            migrator.Add(stale);
+            await migrator.SaveChangesAsync(Ct);
+        }
+
+        await RunJobAsync(document.TenantId, document.Id, new FakeParser(TwoPages));
+
+        var (saved, chunks) = await LoadAsync(document);
+        Assert.Equal(DocumentStatus.Ready, saved.Status);
+        Assert.DoesNotContain(chunks, c => c.Id == stale.Id);
+        Assert.Single(chunks, c => c.Kind == ChunkKind.Parent);
+    }
+
+    [Fact]
+    public async Task A_ready_document_is_not_processed_again()
+    {
+        var document = await SeedDocumentAsync();
+        var parser = new FakeParser(TwoPages);
+
+        await RunJobAsync(document.TenantId, document.Id, parser);
+        await RunJobAsync(document.TenantId, document.Id, parser);
+
+        Assert.Equal(1, parser.Calls);
+        var (saved, _) = await LoadAsync(document);
+        Assert.Equal(1, saved.Attempts);
+    }
+
+    [Fact]
+    public async Task A_rejected_pdf_fails_at_once_without_a_retry()
+    {
+        var document = await SeedDocumentAsync();
+        var parser = new FakeParser(new DocumentRejectedException("Could not read PDF: the file is corrupt."));
+
+        await RunJobAsync(document.TenantId, document.Id, parser); //does not throw, so Hangfire won't retry
+
+        var (saved, chunks) = await LoadAsync(document);
+        Assert.Equal(DocumentStatus.Failed, saved.Status);
+        Assert.Equal("Could not read PDF: the file is corrupt.", saved.Error);
+        Assert.Empty(chunks);
+    }
+
+    [Fact]
+    public async Task A_parser_outage_is_retried_and_fails_only_after_the_last_attempt()
+    {
+        var document = await SeedDocumentAsync();
+        var parser = new FakeParser(new HttpRequestException("Connection refused"));
+
+        // Runs 1-3 throw: Hangfire schedules the next attempt.
+        for (var attempt = 1; attempt < IngestDocumentJob.MaxAttempts; attempt++)
+        {
+            await Assert.ThrowsAsync<HttpRequestException>(() => RunJobAsync(document.TenantId, document.Id, parser));
+            Assert.Equal(DocumentStatus.Parsing, (await LoadAsync(document)).Document.Status);
+        }
+
+        // The last run gives up: the user sees Failed and can click Retry.
+        await RunJobAsync(document.TenantId, document.Id, parser);
+
+        var (saved, _) = await LoadAsync(document);
+        Assert.Equal(DocumentStatus.Failed, saved.Status);
+        Assert.Equal(IngestDocumentJob.MaxAttempts, saved.Attempts);
+        Assert.Contains("after 4 attempts", saved.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_job_for_the_wrong_tenant_cannot_see_the_document()
+    {
+        var document = await SeedDocumentAsync();
+        var otherTenant = await SeedDocumentAsync();
+        var parser = new FakeParser(TwoPages);
+
+        await RunJobAsync(otherTenant.TenantId, document.Id, parser);
+
+        Assert.Equal(0, parser.Calls);
+        Assert.Equal(DocumentStatus.Uploaded, (await LoadAsync(document)).Document.Status);
+    }
+
+    // ---- helpers ----
+
+    /// <summary>Like the Worker: a new DI scope per job run, no tenant set yet.</summary>
+    private async Task RunJobAsync(Guid tenantId, Guid documentId, IDocumentParser parser)
+    {
+        await using var scope = db.CreateScope();
+        var job = new IngestDocumentJob(
+            scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+            scope.ServiceProvider.GetRequiredService<TenantContext>(),
+            _storage,
+            parser,
+            new DocumentChunker(new OpenAiTokenCounter()),
+            TimeProvider.System,
+            NullLogger<IngestDocumentJob>.Instance
+        );
+
+        await job.RunAsync(tenantId, documentId, Ct);
+    }
+
+    /// <summary>A new tenant, user and uploaded document (as migrator: RLS does not apply).</summary>
+    private async Task<Document> SeedDocumentAsync(Action<Document>? prepare = null)
+    {
+        var tenant = Tenant.Create("Tenant", $"t-{Guid.CreateVersion7():N}", 10m, Now);
+        var user = User.Create(tenant.Id, $"t-{Guid.CreateVersion7():N}@test.dmeo", "hash", "User", UserRole.TenantUser, Now);
+        var document = Document.Create(tenant.Id, user.Id, "report.pdf", Guid.CreateVersion7().ToString("N"), 100, Now);
+        prepare?.Invoke(document);
+        _storage.Files[document.StorageKey] = "%PDF-1.7 test"u8.ToArray();
+
+        await using var migrator = db.CreateMigrationContext();
+        migrator.AddRange(tenant, user, document);
+        await migrator.SaveChangesAsync(Ct);
+        return document;
+    }
+
+    private async Task<(Document Document, List<Chunk> Chunks)> LoadAsync(Document document)
+    {
+        await using var scope = db.CreateScope(document.TenantId);
+        var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var saved = await context.Documents.SingleAsync(d => d.Id == document.Id, Ct);
+        var chunks = await context.Chunks.Where(c => c.DocumentId == document.Id).OrderBy(c => c.Ordinal).ToListAsync(Ct);
+        return (saved, chunks);
+    }
+
+    private sealed class FakeParser : IDocumentParser
+    {
+        private readonly ParsedDocument? _result;
+        private readonly Exception? _error;
+
+        public FakeParser(ParsedDocument result) => _result = result;
+
+        public FakeParser(Exception error) => _error = error;
+
+        public int Calls { get; private set; }
+
+        public Task<ParsedDocument> ParseAsync(Stream pdf, string fileName, CancellationToken cancellationToken)
+        {
+            Calls++;
+            return _error is null ? Task.FromResult(_result!) : Task.FromException<ParsedDocument>(_error);
+        }
+    }
+
+    private sealed class FakeStorage : IDocumentStorage
+    {
+        public Dictionary<string, byte[]> Files { get; } = [];
+
+        public Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken) =>
+            Task.FromResult<Stream>(new MemoryStream(Files[key], writable: false));
+
+        public Task SaveAsync(string key, Stream content, CancellationToken cancellationToken) => throw
+            new NotSupportedException();
+
+        public Task DeleteAsync(string key, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+    }
+}

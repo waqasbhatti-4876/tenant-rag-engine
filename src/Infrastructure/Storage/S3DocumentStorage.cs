@@ -1,7 +1,9 @@
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
+
 using Microsoft.Extensions.Options;
+
 using TenantRag.Application.Documents;
 
 namespace TenantRag.Infrastructure.Storage;
@@ -23,6 +25,17 @@ public sealed class S3DocumentStorage(IAmazonS3 s3, IOptions<S3Options> options)
             },
             cancellationToken
         );
+    }
+
+    public async Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken)
+    {
+        // Copy into memory and close the S3 response at once, instead of keeping an
+        // HTTP connection open for the minutes the parser needs.
+        using var response = await s3.GetObjectAsync(__bucket, key, cancellationToken);
+        var buffer = new MemoryStream();
+        await response.ResponseStream.CopyToAsync(buffer, cancellationToken);
+        buffer.Position = 0;
+        return buffer;
     }
 
     public async Task DeleteAsync(string key, CancellationToken cancellationToken)

@@ -1,0 +1,127 @@
+using Hangfire;
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+using TenantRag.Application.Documents;
+using TenantRag.Application.Ingestion;
+using TenantRag.Application.Tenancy;
+using TenantRag.Domain.Chunks;
+using TenantRag.Domain.Documents;
+using TenantRag.Infrastructure.Persistence;
+
+namespace TenantRag.Infrastructure.Ingestion;
+
+/// <summary>
+/// The background work after an upload: parse → chunk → save (03-ingestion-pipeline.md §4).
+/// Runs in the Worker, one DI scope per job. Safe to run again for the same document.
+/// </summary>
+public sealed class IngestDocumentJob(
+    AppDbContext db,
+    TenantContext tenantContext,
+    IDocumentStorage storage,
+    IDocumentParser parser,
+    DocumentChunker chunker,
+    TimeProvider timeProvider,
+    ILogger<IngestDocumentJob> logger
+)
+{
+    /// <summary>The first run plus the 3 automatic retries below.</summary>
+    public const int MaxAttempts = 4;
+
+    // Parser/database briefly down: try again after 1, 5 and 15 minutes (03 §5).
+    [AutomaticRetry(Attempts = MaxAttempts - 1, DelaysInSeconds = [60, 300, 900])]
+    public async Task RunAsync(Guid tenantId, Guid documentId, CancellationToken cancellationToken)
+    {
+        // First, always: without a tenant, the query filters and RLS return nothing (ADR-001).
+        tenantContext.SetTenant(tenantId);
+
+        var document = await db.Documents.FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
+        if (document is null)
+        {
+            logger.LogWarning("Document {DocumentId} not found for tenant {tenantId}, skipping", documentId, tenantId);
+            return;
+        }
+
+        if (document.Status == DocumentStatus.Ready)
+        {
+            logger.LogInformation("Document {DocumentId} is already Ready, skipping", documentId);
+            return;
+        }
+
+        document.StartParsing();
+        await db.SaveChangesAsync(cancellationToken);
+
+        try
+        {
+            await IngestAsync(document, cancellationToken);
+        }
+        catch (DocumentRejectedException ex)
+        {
+            logger.LogWarning("Document {DocumentId} rejected by the parser: {Reason}", documentId, ex.Message);
+            await FailAsync(documentId, ex.Message);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested && document.Attempts >= MaxAttempts)
+        {
+            // Retries used up: tell the user instead of throwing again. They can click Retry later.
+            logger.LogError(ex, "Document {DocumentId} failed after {Attempts} attempts", documentId, document.Attempts);
+            await FailAsync(documentId, $"Processing failed after {MaxAttempts} attempts. Please try again later.");
+        }
+        // Any other exception: let it go, Hangfire retries the job (and a shutdown re-queues it).
+    }
+
+    private async Task IngestAsync(Document document, CancellationToken cancellationToken)
+    {
+        var started = timeProvider.GetTimestamp();
+        ParsedDocument parsed;
+        await using (var pdf = await storage.OpenReadAsync(document.StorageKey, cancellationToken))
+        {
+            parsed = await parser.ParseAsync(pdf, document.FileName, cancellationToken);
+        }
+
+        logger.LogInformation(
+            "Parsed document {DocumentId}: {PageCount} pages, {ElementCount} elements in {Elapsed}",
+            document.Id, parsed.PageCount, parsed.Elements.Count, timeProvider.GetElapsedTime(started));
+
+        document.StartChunking(parsed.PageCount);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var chunks = chunker.Split(document.TenantId, document.Id, parsed);
+
+        // 10C: embed the child chunks here.
+        document.StartEmbedding();
+        await db.SaveChangesAsync(cancellationToken);
+
+        await SaveAsync(document, chunks, cancellationToken);
+
+        logger.LogInformation(
+            "Document {DocumentId} is Ready: {ChunkCount} chunks in {Elapsed}",
+            document.Id, chunks.Count, timeProvider.GetElapsedTime(started));
+    }
+
+    /// <summary>
+    /// One transaction: remove chunks from an earlier, interrupted run, insert the new ones, mark Ready.
+    /// Deleting first is what makes running the job twice safe (03 §4.4).
+    /// </summary>
+    private async Task SaveAsync(Document document, IReadOnlyList<Chunk> chunks, CancellationToken cancellationToken)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+
+        await db.Chunks.Where(c => c.DocumentId == document.Id).ExecuteDeleteAsync(cancellationToken);
+        db.Chunks.AddRange(chunks);
+        document.MarkReady(timeProvider.GetUtcNow());
+        await db.SaveChangesAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
+    private async Task FailAsync(Guid documentId, string error)
+    {
+        // Forget whatever the failed step left in the change tracker (e.g. unsaved chunks),
+        // so only the status change is saved. No cancellation token: always record the failure.
+        db.ChangeTracker.Clear();
+        var document = await db.Documents.FirstAsync(d => d.Id == documentId, CancellationToken.None);
+        document.MarkFailed(error);
+        await db.SaveChangesAsync(CancellationToken.None);
+    }
+}

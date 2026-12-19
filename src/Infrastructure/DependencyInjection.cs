@@ -1,13 +1,20 @@
 using Amazon.Runtime;
 using Amazon.S3;
+
+using Hangfire;
+using Hangfire.PostgreSql;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+
 using TenantRag.Application.Auth;
 using TenantRag.Application.Documents;
+using TenantRag.Application.Ingestion;
 using TenantRag.Application.Tenancy;
 using TenantRag.Infrastructure.Auth;
 using TenantRag.Infrastructure.Documents;
+using TenantRag.Infrastructure.Ingestion;
 using TenantRag.Infrastructure.Persistence;
 using TenantRag.Infrastructure.Persistence.Interceptors;
 using TenantRag.Infrastructure.Storage;
@@ -92,6 +99,49 @@ public static class DependencyInjection
         });
 
         services.AddSingleton<IDocumentStorage, S3DocumentStorage>();
+        return services;
+    }
+
+    /// <summary>
+    /// Hangfire's job store, in the "hangfire" schema of the app database (02-data-model.md).
+    /// Needed by the Api (to enqueue) and the Worker (to run the jobs).
+    /// </summary>
+    public static IServiceCollection AddIngestionQueue(this IServiceCollection services, string appConnectionString)
+    {
+        services.AddHangfire(config =>
+            config
+                .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
+                .UseSimpleAssemblyNameTypeSerializer()
+                .UseRecommendedSerializerSettings()
+                .UsePostgreSqlStorage(
+                        options => options.UseNpgsqlConnection(appConnectionString),
+                        new PostgreSqlStorageOptions { SchemaName = "hangfire" }
+                )
+        );
+
+        services.AddScoped<IIngestionQueue, HangfireIngestionQueue>();
+        return services;
+    }
+
+    /// <summary>What the ingestion job needs: the parser client, the chunker and the job itself. Worker only.</summary>
+    public static IServiceCollection AddIngestionPipeline(this IServiceCollection services, IConfiguration configuration)
+    {
+        services
+            .AddOptions<ParserOptions>()
+            .Bind(configuration.GetSection(ParserOptions.SectionName))
+            .Validate(o => o.BaseUrl is { IsAbsoluteUri: true }, "Parser:BaseUrl is required.")
+            .ValidateOnStart();
+
+        services.AddHttpClient<IDocumentParser, ParserClient>((sp, http) =>
+        {
+            var options = sp.GetRequiredService<IOptions<ParserOptions>>().Value;
+            http.BaseAddress = options.BaseUrl;
+            http.Timeout = TimeSpan.FromSeconds(options.TimeOutSeconds);
+        });
+
+        services.AddSingleton<ITokenCounter, OpenAiTokenCounter>();
+        services.AddSingleton<DocumentChunker>();
+        services.AddScoped<IngestDocumentJob>();
         return services;
     }
 }

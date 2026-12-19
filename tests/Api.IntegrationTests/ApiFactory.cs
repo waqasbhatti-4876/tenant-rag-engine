@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using TenantRag.Api.Auth;
 using TenantRag.Api.IntegrationTests.Fakes;
 using TenantRag.Application.Documents;
+using TenantRag.Application.Ingestion;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.Auth;
@@ -29,10 +30,13 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>The fake file store used in
     public InMemoryDocumentStorage Storage { get; } = new();
 
+    /// <summary>The fake job queue: tests check what an upload enqueued.</summary>
+    public RecordingIngestionQueue IngestionQueue { get; } = new();
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:App", _database.AppUserConnectionString);
-        builder.UseSetting("Jwt:SigningKey","integration-test-signing-key-0123456789abcdef");
+        builder.UseSetting("Jwt:SigningKey", "integration-test-signing-key-0123456789abcdef");
 
         builder.UseSetting("S3:Bucket", "test-bucket");
 
@@ -40,6 +44,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             services.RemoveAll<IDocumentStorage>();
             services.AddSingleton<IDocumentStorage>(Storage);
+            services.RemoveAll<IIngestionQueue>();
+            services.AddSingleton<IIngestionQueue>(IngestionQueue);
         });
     }
 
@@ -65,7 +71,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         var login = await response.Content.ReadFromJsonAsync<LoginResponse>();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login!.AccessToken);
         return client;
-    }   
+    }
 
     public override async ValueTask DisposeAsync()
     {

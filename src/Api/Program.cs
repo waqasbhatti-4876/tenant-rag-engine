@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
+
 using TenantRag.Api.Auth;
 using TenantRag.Api.Documents;
 using TenantRag.Api.Health;
@@ -20,6 +21,7 @@ var appConnectionString = builder.Configuration.GetConnectionString("App")
 
 builder.Services.AddInfrastructure(appConnectionString);
 builder.Services.AddDocumentStorage(builder.Configuration);
+builder.Services.AddIngestionQueue(appConnectionString);
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddHealthChecks()

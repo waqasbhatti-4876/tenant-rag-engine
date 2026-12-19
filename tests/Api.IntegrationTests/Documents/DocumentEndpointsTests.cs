@@ -4,7 +4,9 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+
 using Microsoft.AspNetCore.Mvc;
+
 using TenantRag.Api.Documents;
 using TenantRag.Application.Documents;
 using TenantRag.Domain.Documents;
@@ -33,6 +35,7 @@ public sealed class DocumentEndpointsTests(ApiFactory api) : IClassFixture<ApiFa
         var body = await response.Content.ReadFromJsonAsync<UploadResponse>(Json, Ct);
         Assert.Equal(DocumentStatus.Uploaded, body!.Status);
         Assert.True(api.Storage.Files.ContainsKey($"tenants/{tenant.Id}/documents/{body.Id}.pdf"));
+        Assert.Contains((tenant.Id, body.Id), api.IngestionQueue.Jobs);
     }
 
     [Fact]

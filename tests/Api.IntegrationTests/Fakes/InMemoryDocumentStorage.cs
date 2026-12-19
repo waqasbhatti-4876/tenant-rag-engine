@@ -16,6 +16,9 @@ public sealed class InMemoryDocumentStorage : IDocumentStorage
         Files[key] = buffer.ToArray();
     }
 
+    public Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken) =>
+        Task.FromResult<Stream>(new MemoryStream(Files[key], writable: false));
+
     public Task DeleteAsync(string key, CancellationToken cancellationToken)
     {
         Files.TryRemove(key, out _);
