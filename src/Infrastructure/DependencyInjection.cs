@@ -1,16 +1,14 @@
 using Amazon.Runtime;
 using Amazon.S3;
-
 using Hangfire;
 using Hangfire.PostgreSql;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-
 using TenantRag.Application.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
+using TenantRag.Application.Retrieval;
 using TenantRag.Application.Tenancy;
 using TenantRag.Infrastructure.Auth;
 using TenantRag.Infrastructure.Documents;
@@ -48,6 +46,7 @@ public static class DependencyInjection
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<IDocumentService, DocumentService>();
         services.AddScoped<IDocumentStatusNotifier, PostgresDocumentStatusNotifier>();
+        services.AddScoped<IHybridSearch, HybridSearch>();
 
         return services;
     }
@@ -107,7 +106,10 @@ public static class DependencyInjection
     /// Hangfire's job store, in the "hangfire" schema of the app database (02-data-model.md).
     /// Needed by the Api (to enqueue) and the Worker (to run the jobs).
     /// </summary>
-    public static IServiceCollection AddIngestionQueue(this IServiceCollection services, string appConnectionString)
+    public static IServiceCollection AddIngestionQueue(
+        this IServiceCollection services,
+        string appConnectionString
+    )
     {
         services.AddHangfire(config =>
             config
@@ -115,24 +117,31 @@ public static class DependencyInjection
                 .UseSimpleAssemblyNameTypeSerializer()
                 .UseRecommendedSerializerSettings()
                 .UsePostgreSqlStorage(
-                        options => options.UseNpgsqlConnection(appConnectionString),
-                        new PostgreSqlStorageOptions { SchemaName = "hangfire" }
+                    options => options.UseNpgsqlConnection(appConnectionString),
+                    new PostgreSqlStorageOptions { SchemaName = "hangfire" }
                 )
         );
 
         services.AddScoped<IIngestionQueue, HangfireIngestionQueue>();
         return services;
     }
+
     /// <summary>
     /// Api only: listens for status changes from any process and passes them to the
     /// <see cref="IDocumentStatusBroadcaster"/> the Api registers (SignalR).
     /// </summary>
-    public static IServiceCollection AddDocumentStatusListener(this IServiceCollection services, string appConnectionString)
+    public static IServiceCollection AddDocumentStatusListener(
+        this IServiceCollection services,
+        string appConnectionString
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(appConnectionString);
 
         services.AddSingleton(sp =>
-            ActivatorUtilities.CreateInstance<PostgresDocumentStatusListener>(sp, appConnectionString)
+            ActivatorUtilities.CreateInstance<PostgresDocumentStatusListener>(
+                sp,
+                appConnectionString
+            )
         );
         services.AddHostedService(sp => sp.GetRequiredService<PostgresDocumentStatusListener>());
 
@@ -140,7 +149,10 @@ public static class DependencyInjection
     }
 
     /// <summary>What the ingestion job needs: the parser client, the chunker and the job itself. Worker only.</summary>
-    public static IServiceCollection AddIngestionPipeline(this IServiceCollection services, IConfiguration configuration)
+    public static IServiceCollection AddIngestionPipeline(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
     {
         services
             .AddOptions<ParserOptions>()
@@ -148,22 +160,30 @@ public static class DependencyInjection
             .Validate(o => o.BaseUrl is { IsAbsoluteUri: true }, "Parser:BaseUrl is required.")
             .ValidateOnStart();
 
-        services.AddHttpClient<IDocumentParser, ParserClient>((sp, http) =>
-        {
-            var options = sp.GetRequiredService<IOptions<ParserOptions>>().Value;
-            http.BaseAddress = options.BaseUrl;
-            http.Timeout = TimeSpan.FromSeconds(options.TimeOutSeconds);
-        });
+        services.AddHttpClient<IDocumentParser, ParserClient>(
+            (sp, http) =>
+            {
+                var options = sp.GetRequiredService<IOptions<ParserOptions>>().Value;
+                http.BaseAddress = options.BaseUrl;
+                http.Timeout = TimeSpan.FromSeconds(options.TimeOutSeconds);
+            }
+        );
 
         services
             .AddOptions<OpenAiOptions>()
             .Bind(configuration.GetSection(OpenAiOptions.SectionName))
-            .Validate(o => !string.IsNullOrWhiteSpace(o.ApiKey), "OpenAI:ApiKey is required (user-secrets).")
+            .Validate(
+                o => !string.IsNullOrWhiteSpace(o.ApiKey),
+                "OpenAI:ApiKey is required (user-secrets)."
+            )
             .ValidateOnStart();
 
         services
             .AddHttpClient<IEmbeddingService, OpenAiEmbeddingService>(
-                (sp, http) => http.BaseAddress = sp.GetRequiredService<IOptions<OpenAiOptions>>().Value.BaseUrl
+                (sp, http) =>
+                    http.BaseAddress = sp.GetRequiredService<
+                        IOptions<OpenAiOptions>
+                    >().Value.BaseUrl
             )
             // Retries 429 (rate limit) and 5xx with growing delays, and honours Retry-After (03 §4.3).
             .AddStandardResilienceHandler(options =>
