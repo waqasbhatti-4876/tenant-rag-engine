@@ -1,6 +1,7 @@
 using Hangfire;
 
 using TenantRag.Infrastructure;
+using TenantRag.Infrastructure.Observability;
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -10,6 +11,7 @@ var appConnectionString = builder.Configuration.GetConnectionString("App")
         "Connection string 'App' is missing. Set it with: dotnet user-secrets set \"ConnectionStrings:App\" \"...\" --project src/Worker"
     );
 
+builder.AddObservability("tenantrag-worker");
 builder.Services.AddInfrastructure(appConnectionString);
 builder.Services.AddDocumentStorage(builder.Configuration);
 builder.Services.AddIngestionQueue(appConnectionString);

@@ -41,7 +41,7 @@ public sealed class PostgresDocumentStatusNotifier(AppDbContext db, ILogger<Post
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Best effort: the status is already saved, the browser sees it on its next refresh.
-            logger.LogWarning(ex, "Could not announe status {Status} of document {DocumentId}", change.Status, change.DocumentId);
+            logger.LogWarning(ex, "Could not announce status {Status} of document {DocumentId}", change.Status, change.DocumentId);
         }
     }
 

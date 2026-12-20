@@ -5,12 +5,16 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
+
 using TenantRag.Api.Auth;
 using TenantRag.Api.Documents;
 using TenantRag.Api.Health;
 using TenantRag.Api.Realtime;
 using TenantRag.Application.Documents;
 using TenantRag.Infrastructure;
+using TenantRag.Infrastructure.Observability;
 using TenantRag.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +25,13 @@ var appConnectionString = builder.Configuration.GetConnectionString("App")
         "Connection string 'App' is missing. Set it with: dotnet user-secrets set \"ConnectionStrings:App\" \"...\" --project src/Api"
     );
 
+builder.AddObservability(
+    "tenantrag-api",
+    tracing => tracing.AddAspNetCoreInstrumentation(options =>
+    // Health probes every few seconds would bury the real requests.
+    options.Filter = context => !context.Request.Path.StartsWithSegments("/health")),
+    metrics => metrics.AddAspNetCoreInstrumentation()
+);
 builder.Services.AddInfrastructure(appConnectionString);
 builder.Services.AddDocumentStorage(builder.Configuration);
 builder.Services.AddIngestionQueue(appConnectionString);

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+
 using Hangfire;
 
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +11,7 @@ using TenantRag.Application.Tenancy;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Usage;
+using TenantRag.Infrastructure.Observability;
 using TenantRag.Infrastructure.Persistence;
 
 namespace TenantRag.Infrastructure.Ingestion;
@@ -42,6 +45,10 @@ public sealed class IngestDocumentJob(
         // First, always: without a tenant, the query filters and RLS return nothing (ADR-001).
         tenantContext.SetTenant(tenantId);
 
+        // The whole run is one trace in the dashboard: parse / chunk / embed / save and their SQL and HTTP calls.
+        using var activity = Telemetry.Ingestion.StartActivity("ingest document");
+        activity?.SetTag("tenant.id", tenantId);
+        activity?.SetTag("document.id", documentId);
         var document = await db.Documents.FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
         if (document is null)
         {
@@ -57,6 +64,7 @@ public sealed class IngestDocumentJob(
 
         document.StartParsing();
         await db.SaveChangesAsync(cancellationToken);
+        activity?.SetTag("document.attempt", document.Attempts);
 
         await NotifyAsync(document, progress: null, cancellationToken);
 
@@ -66,25 +74,35 @@ public sealed class IngestDocumentJob(
         }
         catch (DocumentRejectedException ex)
         {
+            activity?.SetStatus(ActivityStatusCode.Error, "Rejected by the parser");
             logger.LogWarning("Document {DocumentId} rejected by the parser: {Reason}", documentId, ex.Message);
             await FailAsync(documentId, ex.Message);
         }
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && document.Attempts >= MaxAttempts)
         {
             // Retries used up: tell the user instead of throwing again. They can click Retry later.
+            activity?.AddException(ex).SetStatus(ActivityStatusCode.Error);
             logger.LogError(ex, "Document {DocumentId} failed after {Attempts} attempts", documentId, document.Attempts);
             await FailAsync(documentId, $"Processing failed after {MaxAttempts} attempts. Please try again later.");
         }
-        // Any other exception: let it go, Hangfire retries the job (and a shutdown re-queues it).
+        catch (Exception ex)
+        {
+            // Let it go: Hangfire retries the job (and a shutdown re-queues it). The trace shows why.
+            activity?.AddException(ex).SetStatus(ActivityStatusCode.Error);
+            throw;
+        }
     }
 
     private async Task IngestAsync(Document document, CancellationToken cancellationToken)
     {
         var started = timeProvider.GetTimestamp();
         ParsedDocument parsed;
-        await using (var pdf = await storage.OpenReadAsync(document.StorageKey, cancellationToken))
+        using (var parse = Telemetry.Ingestion.StartActivity("parse"))
         {
+            await using var pdf = await storage.OpenReadAsync(document.StorageKey, cancellationToken);
             parsed = await parser.ParseAsync(pdf, document.FileName, cancellationToken);
+            parse?.SetTag("document.pages", parsed.PageCount);
+            parse?.SetTag("document.elements", parsed.Elements.Count);
         }
 
         logger.LogInformation(
@@ -96,7 +114,12 @@ public sealed class IngestDocumentJob(
 
         await NotifyAsync(document, progress: null, cancellationToken);
 
-        var chunks = chunker.Split(document.TenantId, document.Id, parsed);
+        IReadOnlyList<Chunk> chunks;
+        using (var chunk = Telemetry.Ingestion.StartActivity("chunk"))
+        {
+            chunks = chunker.Split(document.TenantId, document.Id, parsed);
+            chunk?.SetTag("chunks.count", chunks.Count);
+        }
 
         document.StartEmbedding();
         await db.SaveChangesAsync(cancellationToken);
@@ -120,8 +143,11 @@ public sealed class IngestDocumentJob(
     /// </summary>
     private async Task EmbedAsync(Document document, IReadOnlyList<Chunk> chunks, CancellationToken cancellationToken)
     {
+        using var activity = Telemetry.Ingestion.StartActivity("embed");
         var title = Path.GetFileNameWithoutExtension(document.FileName);
         var children = chunks.Where(c => c.Kind == ChunkKind.Child).ToList();
+
+        activity?.SetTag("chunks.embedded", children.Count);
 
         var embedded = 0;
         foreach (var batch in children.Chunk(EmbeddingBatchSize))
@@ -161,6 +187,7 @@ public sealed class IngestDocumentJob(
     /// </summary>
     private async Task SaveAsync(Document document, IReadOnlyList<Chunk> chunks, CancellationToken cancellationToken)
     {
+        using var activity = Telemetry.Ingestion.StartActivity("save");
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
         await db.Chunks.Where(c => c.DocumentId == document.Id).ExecuteDeleteAsync(cancellationToken);

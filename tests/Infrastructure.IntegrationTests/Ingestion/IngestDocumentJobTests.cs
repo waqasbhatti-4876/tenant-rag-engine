@@ -1,3 +1,6 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -138,6 +141,34 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         var last = _notifier.Changes[^1];
         Assert.Equal(DocumentStatus.Failed, last.Status);
         Assert.Equal("Could not read PDF: the file is corrupt.", last.Error);
+    }
+
+    [Fact]
+    public async Task Traces_the_run_with_one_span_per_step()
+    {
+        using var spans = new SpanRecorder();
+        var document = await SeedDocumentAsync();
+
+        await RunJobAsync(document.TenantId, document.Id, new FakeParser(TwoPages));
+
+        var root = spans.RootOf(document.Id);
+        Assert.Equal(document.TenantId, root.GetTagItem("tenant.id"));
+        Assert.Equal(ActivityStatusCode.Unset, root.Status);
+        var steps = spans.ChildrenOf(root);
+        Assert.Equal(["parse", "chunk", "embed", "save"], steps.Select(s => s.OperationName));
+        Assert.Equal(2, steps[0].GetTagItem("document.pages"));
+    }
+
+    [Fact]
+    public async Task A_failed_run_is_marked_as_an_error_in_its_trace()
+    {
+        using var spans = new SpanRecorder();
+        var document = await SeedDocumentAsync();
+
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            RunJobAsync(document.TenantId, document.Id, new FakeParser(new HttpRequestException("Connection refused"))));
+
+        Assert.Equal(ActivityStatusCode.Error, spans.RootOf(document.Id).Status);
     }
 
     [Fact]
@@ -293,6 +324,33 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
             var vectors = texts.Select(_ => Enumerable.Repeat(0.1f, Dimensions).ToArray()).ToList();
             return Task.FromResult(new EmbeddingBatch(vectors, tokens, tokens * 0.02m / 1_000_000m));
         }
+    }
+
+    /// <summary>Collects the finished spans of our ingestion source (tests run in parallel: find yours by document id).</summary>
+    private sealed class SpanRecorder : IDisposable
+    {
+        private readonly ConcurrentQueue<Activity> _spans = new();
+        private readonly ActivityListener _listener;
+
+        public SpanRecorder()
+        {
+            _listener = new ActivityListener
+            {
+                ShouldListenTo = SourceFilter => SourceFilter.Name == Telemetry.IngestionSourceName,
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+                ActivityStopped = _spans.Enqueue,
+            }
+            ;
+            ActivitySource.AddActivityListener(_listener);
+        }
+
+        public Activity RootOf(Guid documentId) =>
+            Assert.Single(_spans, s => s.OperationName == "ingest document" && Equals(s.GetTagItem("document.id"), documentId));
+
+        public List<Activity> ChildrenOf(Activity root) =>
+            [.. _spans.Where(S => S.ParentSpanId == root.SpanId).OrderBy(S => S.StartTimeUtc)];
+
+        public void Dispose() => _listener.Dispose();
     }
 
     private sealed class RecordingNotifier : IDocumentStatusNotifier

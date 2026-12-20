@@ -86,7 +86,7 @@ public sealed class PostgresDocumentStatusListener(
             await listen.ExecuteNonQueryAsync(cancellationToken);
         }
 
-        logger.LogInformation("Liseting for document status changes");
+        logger.LogInformation("Listening for document status changes");
         _listening.TrySetResult();
 
         while (true)

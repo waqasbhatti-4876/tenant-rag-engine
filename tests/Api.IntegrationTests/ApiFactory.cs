@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
@@ -11,6 +12,8 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+
+using OpenTelemetry.Trace;
 
 using TenantRag.Api.Auth;
 using TenantRag.Api.IntegrationTests.Fakes;
@@ -41,6 +44,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>The fake job queue: tests check what an upload enqueued.</summary>
     public RecordingIngestionQueue IngestionQueue { get; } = new();
 
+    /// <summary>Every finished span, as the Aspire dashboard would receive it.</summary>
+    public List<Activity> Spans { get; } = [];
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("ConnectionStrings:App", _database.AppUserConnectionString);
@@ -54,6 +60,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<IDocumentStorage>(Storage);
             services.RemoveAll<IIngestionQueue>();
             services.AddSingleton<IIngestionQueue>(IngestionQueue);
+            services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddInMemoryExporter(Spans));
         });
     }
 

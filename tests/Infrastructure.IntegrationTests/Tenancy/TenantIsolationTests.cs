@@ -142,4 +142,22 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
 
         Assert.Empty(unprotected);
     }
+
+    [Theory]
+    [InlineData("ALTER TABLE documents ADD COLUMN hacked int")]
+    [InlineData("ALTER TABLE documents DISABLE ROW LEVEL SECURITY")]
+    [InlineData("DROP TABLE documents")]
+    [InlineData("TRUNCATE documents")] // TRUNCATE skips RLS, so app_user must not have it
+    [InlineData("SET ROLE migrator")]
+    [InlineData("ALTER ROLE app_user BYPASSRLS")]
+    public async Task App_user_cannot_change_the_schema_or_get_around_rls(string sql)
+    {
+        await using var connection = new NpgsqlConnection(db.AppUserConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var command = new NpgsqlCommand(sql, connection);
+
+        var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(Ct));
+
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+    }
 }
