@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk.Worker">
-
   <PropertyGroup>
     <UserSecretsId>dotnet-TenantRag.Worker-02ac594f-6a3a-417e-a21d-068d92b9e89d</UserSecretsId>
   </PropertyGroup>

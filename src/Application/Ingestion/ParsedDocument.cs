@@ -14,5 +14,5 @@ public enum ParsedElementType
     Heading,
     Paragraph,
     ListItem,
-    Table
+    Table,
 }

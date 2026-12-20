@@ -8,10 +8,15 @@ public sealed class Tenant : Entity
     public string Slug { get; private set; } = null!;
     public decimal MonthlyBudgetUsd { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
-    
+
     private Tenant() { } // used by EF Core when loading from the database
 
-    public static Tenant Create(string name, string slug, decimal monthlyBudgetUsd, DateTimeOffset now)
+    public static Tenant Create(
+        string name,
+        string slug,
+        decimal monthlyBudgetUsd,
+        DateTimeOffset now
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(slug);

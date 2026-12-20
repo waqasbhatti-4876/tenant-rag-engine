@@ -1,11 +1,8 @@
 using System.Text.Json;
 using System.Threading.Channels;
-
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-
 using Npgsql;
-
 using TenantRag.Application.Documents;
 
 namespace TenantRag.Infrastructure.Documents;
@@ -21,7 +18,9 @@ public sealed class PostgresDocumentStatusListener(
     ILogger<PostgresDocumentStatusListener> logger
 ) : BackgroundService
 {
-    private readonly TaskCompletionSource _listening = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _listening = new(
+        TaskCreationOptions.RunContinuationsAsynchronously
+    );
 
     /// <summary>Completes once the first LISTEN is active (tests wait for it before sending).</summary>
     public Task Listening => _listening.Task;
@@ -33,7 +32,11 @@ public sealed class PostgresDocumentStatusListener(
         // Npgsql raises notifications on its own thread and synchronously; a queue lets the
         // SignalR sends run async without ever blocking the connection.
         var queue = Channel.CreateBounded<DocumentStatusChanged>(
-            new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true }
+            new BoundedChannelOptions(1000)
+            {
+                FullMode = BoundedChannelFullMode.DropOldest,
+                SingleReader = true,
+            }
         );
 
         var forwarding = ForwardAsync(queue.Reader);
@@ -50,7 +53,11 @@ public sealed class PostgresDocumentStatusListener(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Lost the document status connection, reconnecting in {Delay}", ReconnectDelay);
+                logger.LogWarning(
+                    ex,
+                    "Lost the document status connection, reconnecting in {Delay}",
+                    ReconnectDelay
+                );
                 try
                 {
                     await Task.Delay(ReconnectDelay, cancellationToken);
@@ -66,7 +73,10 @@ public sealed class PostgresDocumentStatusListener(
         await forwarding;
     }
 
-    private async Task ListenAsync(ChannelWriter<DocumentStatusChanged> writer, CancellationToken cancellationToken)
+    private async Task ListenAsync(
+        ChannelWriter<DocumentStatusChanged> writer,
+        CancellationToken cancellationToken
+    )
     {
         // Keepalive: notices a dead server while we are only waiting, so we can reconnect.
         var builder = new NpgsqlConnectionStringBuilder(connectionString) { KeepAlive = 30 };
@@ -81,7 +91,12 @@ public sealed class PostgresDocumentStatusListener(
             }
         };
 
-        await using (var listen = new NpgsqlCommand($"LISTEN {PostgresDocumentStatusNotifier.Channel}", connection))
+        await using (
+            var listen = new NpgsqlCommand(
+                $"LISTEN {PostgresDocumentStatusNotifier.Channel}",
+                connection
+            )
+        )
         {
             await listen.ExecuteNonQueryAsync(cancellationToken);
         }
@@ -105,7 +120,11 @@ public sealed class PostgresDocumentStatusListener(
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Could not broadcast status of document {DocumentId}", change.DocumentId);
+                logger.LogWarning(
+                    ex,
+                    "Could not broadcast status of document {DocumentId}",
+                    change.DocumentId
+                );
             }
         }
     }
@@ -114,7 +133,10 @@ public sealed class PostgresDocumentStatusListener(
     {
         try
         {
-            return JsonSerializer.Deserialize<DocumentStatusChanged>(payload, PostgresDocumentStatusNotifier.Json);
+            return JsonSerializer.Deserialize<DocumentStatusChanged>(
+                payload,
+                PostgresDocumentStatusNotifier.Json
+            );
         }
         catch (JsonException ex)
         {

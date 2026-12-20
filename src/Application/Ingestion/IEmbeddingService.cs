@@ -7,7 +7,10 @@ public interface IEmbeddingService
     string Model { get; }
 
     /// <summary>One request for the whole batch. The vectors come back in the same order as the texts.</summary>
-    Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken);
+    Task<EmbeddingBatch> EmbedAsync(
+        IReadOnlyList<string> texts,
+        CancellationToken cancellationToken
+    );
 }
 
 /// <param name="Tokens">What the provider billed for this batch.</param>

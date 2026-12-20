@@ -4,9 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.Channels;
-
 using Microsoft.AspNetCore.SignalR.Client;
-
 using TenantRag.Api.Documents;
 using TenantRag.Api.IntegrationTests;
 using TenantRag.Api.Realtime;
@@ -22,7 +20,7 @@ public sealed class ChatHubTests(ApiFactory api) : IClassFixture<ApiFactory>
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new JsonStringEnumConverter() },
     };
 
     private CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -42,8 +40,24 @@ public sealed class ChatHubTests(ApiFactory api) : IClassFixture<ApiFactory>
 
         var aliceDocument = Guid.CreateVersion7();
         var bobDocument = Guid.CreateVersion7();
-        await api.AnnounceAsync(new DocumentStatusChanged(alice.TenantId, aliceDocument, DocumentStatus.Embedding, 0.6, null));
-        await api.AnnounceAsync(new DocumentStatusChanged(bob.TenantId, bobDocument, DocumentStatus.Failed, null, "Parser down"));
+        await api.AnnounceAsync(
+            new DocumentStatusChanged(
+                alice.TenantId,
+                aliceDocument,
+                DocumentStatus.Embedding,
+                0.6,
+                null
+            )
+        );
+        await api.AnnounceAsync(
+            new DocumentStatusChanged(
+                bob.TenantId,
+                bobDocument,
+                DocumentStatus.Failed,
+                null,
+                "Parser down"
+            )
+        );
 
         Assert.Equal(
             new DocumentStatusMessage(aliceDocument, DocumentStatus.Embedding, 0.6, null),
@@ -95,8 +109,16 @@ public sealed class ChatHubTests(ApiFactory api) : IClassFixture<ApiFactory>
         var token = await api.LoginAsync(user.Email);
         using var client = api.CreateClient();
 
-        var withToken = await client.PostAsync($"{ChatHub.Path}/negotiate?negotiateVersion=1&access_token={token}", null, Ct);
-        var withoutToken = await client.PostAsync($"{ChatHub.Path}/negotiate?negotiateVersion=1", null, Ct);
+        var withToken = await client.PostAsync(
+            $"{ChatHub.Path}/negotiate?negotiateVersion=1&access_token={token}",
+            null,
+            Ct
+        );
+        var withoutToken = await client.PostAsync(
+            $"{ChatHub.Path}/negotiate?negotiateVersion=1",
+            null,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.OK, withToken.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, withoutToken.StatusCode);
@@ -119,7 +141,9 @@ public sealed class ChatHubTests(ApiFactory api) : IClassFixture<ApiFactory>
     private static ChannelReader<DocumentStatusMessage> Inbox(HubConnection hub)
     {
         var inbox = Channel.CreateUnbounded<DocumentStatusMessage>();
-        hub.On<DocumentStatusMessage>(ChatHub.DocumentStatusMethod, message => inbox.Writer.TryWrite(message));
+        hub.On<DocumentStatusMessage>(ChatHub.DocumentStatusMethod, message =>
+            inbox.Writer.TryWrite(message)
+        );
         return inbox.Reader;
     }
 

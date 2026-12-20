@@ -1,7 +1,5 @@
 using System.Reflection;
-
 using Microsoft.EntityFrameworkCore;
-
 using TenantRag.Application.Tenancy;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Common;

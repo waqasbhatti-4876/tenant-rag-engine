@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
-
 using TenantRag.Api.Auth;
 
 namespace TenantRag.Api.Realtime;

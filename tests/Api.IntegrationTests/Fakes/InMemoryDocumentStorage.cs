@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-
 using TenantRag.Application.Documents;
 
 namespace TenantRag.Api.IntegrationTests.Fakes;
@@ -25,5 +24,6 @@ public sealed class InMemoryDocumentStorage : IDocumentStorage
         return Task.CompletedTask;
     }
 
-    public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+    public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(true);
 }

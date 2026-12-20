@@ -4,5 +4,5 @@ public enum UserRole
 {
     TenantUser,
     TenantAdmin,
-    PlatformAdmin
+    PlatformAdmin,
 }

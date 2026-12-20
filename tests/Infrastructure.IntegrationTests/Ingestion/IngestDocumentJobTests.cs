@@ -1,10 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using TenantRag.Infrastructure.Observability;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
 using TenantRag.Application.Tenancy;
@@ -15,6 +13,7 @@ using TenantRag.Domain.Usage;
 using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.Ingestion;
 using TenantRag.Infrastructure.IntegrationTests.Fixtures;
+using TenantRag.Infrastructure.Observability;
 using TenantRag.Infrastructure.Persistence;
 
 namespace TenantRag.Infrastructure.IntegrationTests.Ingestion;
@@ -24,11 +23,26 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    private static readonly ParsedDocument TwoPages = new(2, [
-        new ParsedElement(ParsedElementType.Heading, "Results", new BoundingBox(1, 72, 72, 200, 20)),
-        new(ParsedElementType.Paragraph, "Revenue grew by ten percent. Costs stayed flat.", new BoundingBox(1, 72, 100, 400, 40)),
-        new(ParsedElementType.Table, "| Year | Revenue |\n|---|---|\n| 2025 | 41.2m |", new BoundingBox(2, 72, 72, 400, 60)),
-    ]);
+    private static readonly ParsedDocument TwoPages = new(
+        2,
+        [
+            new ParsedElement(
+                ParsedElementType.Heading,
+                "Results",
+                new BoundingBox(1, 72, 72, 200, 20)
+            ),
+            new(
+                ParsedElementType.Paragraph,
+                "Revenue grew by ten percent. Costs stayed flat.",
+                new BoundingBox(1, 72, 100, 400, 40)
+            ),
+            new(
+                ParsedElementType.Table,
+                "| Year | Revenue |\n|---|---|\n| 2025 | 41.2m |",
+                new BoundingBox(2, 72, 72, 400, 60)
+            ),
+        ]
+    );
 
     private readonly FakeStorage _storage = new();
 
@@ -55,8 +69,12 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         var parent = Assert.Single(chunks, c => c.Kind == ChunkKind.Parent);
         Assert.Equal("Results", parent.Heading);
         Assert.Equal((1, 2), (parent.PageStart, parent.PageEnd));
-        Assert.All(chunks.Where(c => c.Kind == ChunkKind.Child), c => Assert.Equal(parent.Id, c.ParentId));
-        Assert.Contains(chunks, c => c.Kind == ChunkKind.Child && c.Content.StartsWith("| Year |", StringComparison.Ordinal));
+        Assert.All(chunks.Where(c => c.Kind == ChunkKind.Child), c =>
+            Assert.Equal(parent.Id, c.ParentId)
+        );
+        Assert.Contains(chunks, c =>
+            c.Kind == ChunkKind.Child && c.Content.StartsWith("| Year |", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -77,7 +95,9 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
 
         // "report.pdf" → title "report"; the stored content stays without the prefix.
         Assert.StartsWith("report > Results\n", _embedder.Texts[0], StringComparison.Ordinal);
-        Assert.DoesNotContain(chunks, c => c.Content.StartsWith("report", StringComparison.Ordinal));
+        Assert.DoesNotContain(chunks, c =>
+            c.Content.StartsWith("report", StringComparison.Ordinal)
+        );
 
         var call = Assert.Single(await LoadCallsAsync(document.TenantId));
         Assert.Equal(LlmPurpose.EmbedIngest, call.Purpose);
@@ -90,14 +110,31 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
     public async Task Sends_at_most_100_children_per_embedding_request()
     {
         // 150 sections of one short paragraph each → 150 children → requests of 100 and 50.
-        var elements = Enumerable.Range(1, 150).SelectMany(i => new[]
-        {
-            new ParsedElement(ParsedElementType.Heading, $"Section {i}", new BoundingBox(1, 72, 72, 200, 20)),
-            new ParsedElement(ParsedElementType.Paragraph, $"Paragraph number {i}.", new BoundingBox(1, 72, 100, 400, 20))
-        }).ToList();
+        var elements = Enumerable
+            .Range(1, 150)
+            .SelectMany(i =>
+                new[]
+                {
+                    new ParsedElement(
+                        ParsedElementType.Heading,
+                        $"Section {i}",
+                        new BoundingBox(1, 72, 72, 200, 20)
+                    ),
+                    new ParsedElement(
+                        ParsedElementType.Paragraph,
+                        $"Paragraph number {i}.",
+                        new BoundingBox(1, 72, 100, 400, 20)
+                    ),
+                }
+            )
+            .ToList();
         var document = await SeedDocumentAsync();
 
-        await RunJobAsync(document.TenantId, document.Id, new FakeParser(new ParsedDocument(1, elements)));
+        await RunJobAsync(
+            document.TenantId,
+            document.Id,
+            new FakeParser(new ParsedDocument(1, elements))
+        );
 
         Assert.Equal([100, 50], _embedder.BatchSizes);
         Assert.Equal(2, (await LoadCallsAsync(document.TenantId)).Count);
@@ -109,24 +146,47 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
     public async Task Announces_every_status_with_the_embedding_progress()
     {
         // 150 children → 2 embedding batches → progress 0, 100/150, 1, then Ready.
-        var elements = Enumerable.Range(1, 150).SelectMany(i => new[]
-        {
-            new ParsedElement(ParsedElementType.Heading, $"Section {i}", new BoundingBox(1, 72, 72, 200, 20)),
-            new ParsedElement(ParsedElementType.Paragraph, $"Paragraph number {i}.", new BoundingBox(1, 72, 100, 400, 20)),
-        }).ToList();
+        var elements = Enumerable
+            .Range(1, 150)
+            .SelectMany(i =>
+                new[]
+                {
+                    new ParsedElement(
+                        ParsedElementType.Heading,
+                        $"Section {i}",
+                        new BoundingBox(1, 72, 72, 200, 20)
+                    ),
+                    new ParsedElement(
+                        ParsedElementType.Paragraph,
+                        $"Paragraph number {i}.",
+                        new BoundingBox(1, 72, 100, 400, 20)
+                    ),
+                }
+            )
+            .ToList();
         var document = await SeedDocumentAsync();
 
-        await RunJobAsync(document.TenantId, document.Id, new FakeParser(new ParsedDocument(1, elements)));
+        await RunJobAsync(
+            document.TenantId,
+            document.Id,
+            new FakeParser(new ParsedDocument(1, elements))
+        );
 
-        Assert.All(_notifier.Changes, c => Assert.Equal((document.TenantId, document.Id), (c.TenantId, c.DocumentId)));
-        Assert.Equal([
-            (DocumentStatus.Parsing, null),
-            (DocumentStatus.Chunking, null),
-            (DocumentStatus.Embedding, 0),
-            (DocumentStatus.Embedding, 100.0 /150),
-            (DocumentStatus.Embedding, 1),
-            (DocumentStatus.Ready, 1),
-        ], _notifier.Changes.Select(c => (c.Status, c.Progress)).ToList<(DocumentStatus, double?)>()
+        Assert.All(_notifier.Changes, c =>
+            Assert.Equal((document.TenantId, document.Id), (c.TenantId, c.DocumentId))
+        );
+        Assert.Equal(
+            [
+                (DocumentStatus.Parsing, null),
+                (DocumentStatus.Chunking, null),
+                (DocumentStatus.Embedding, 0),
+                (DocumentStatus.Embedding, 100.0 / 150),
+                (DocumentStatus.Embedding, 1),
+                (DocumentStatus.Ready, 1),
+            ],
+            _notifier
+                .Changes.Select(c => (c.Status, c.Progress))
+                .ToList<(DocumentStatus, double?)>()
         );
     }
 
@@ -134,7 +194,9 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
     public async Task Announces_a_failure_with_its_error()
     {
         var document = await SeedDocumentAsync();
-        var parser = new FakeParser(new DocumentRejectedException("Could not read PDF: the file is corrupt."));
+        var parser = new FakeParser(
+            new DocumentRejectedException("Could not read PDF: the file is corrupt.")
+        );
 
         await RunJobAsync(document.TenantId, document.Id, parser);
 
@@ -166,7 +228,12 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         var document = await SeedDocumentAsync();
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            RunJobAsync(document.TenantId, document.Id, new FakeParser(new HttpRequestException("Connection refused"))));
+            RunJobAsync(
+                document.TenantId,
+                document.Id,
+                new FakeParser(new HttpRequestException("Connection refused"))
+            )
+        );
 
         Assert.Equal(ActivityStatusCode.Error, spans.RootOf(document.Id).Status);
     }
@@ -175,8 +242,23 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
     public async Task A_second_run_replaces_chunks_left_by_an_interrupted_run()
     {
         // Simulate a crash: the document got stuck in Embedding and an old chunk is still there.
-        var document = await SeedDocumentAsync(d => { d.StartParsing(); d.StartChunking(1); d.StartEmbedding(); });
-        var stale = Chunk.CreateParent(document.TenantId, document.Id, 0, null, "stale", 1, 1, 1, []);
+        var document = await SeedDocumentAsync(d =>
+        {
+            d.StartParsing();
+            d.StartChunking(1);
+            d.StartEmbedding();
+        });
+        var stale = Chunk.CreateParent(
+            document.TenantId,
+            document.Id,
+            0,
+            null,
+            "stale",
+            1,
+            1,
+            1,
+            []
+        );
         await using (var migrator = db.CreateMigrationContext())
         {
             migrator.Add(stale);
@@ -209,7 +291,9 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
     public async Task A_rejected_pdf_fails_at_once_without_a_retry()
     {
         var document = await SeedDocumentAsync();
-        var parser = new FakeParser(new DocumentRejectedException("Could not read PDF: the file is corrupt."));
+        var parser = new FakeParser(
+            new DocumentRejectedException("Could not read PDF: the file is corrupt.")
+        );
 
         await RunJobAsync(document.TenantId, document.Id, parser); //does not throw, so Hangfire won't retry
 
@@ -228,7 +312,9 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         // Runs 1-3 throw: Hangfire schedules the next attempt.
         for (var attempt = 1; attempt < IngestDocumentJob.MaxAttempts; attempt++)
         {
-            await Assert.ThrowsAsync<HttpRequestException>(() => RunJobAsync(document.TenantId, document.Id, parser));
+            await Assert.ThrowsAsync<HttpRequestException>(() =>
+                RunJobAsync(document.TenantId, document.Id, parser)
+            );
             Assert.Equal(DocumentStatus.Parsing, (await LoadAsync(document)).Document.Status);
         }
 
@@ -279,8 +365,22 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
     private async Task<Document> SeedDocumentAsync(Action<Document>? prepare = null)
     {
         var tenant = Tenant.Create("Tenant", $"t-{Guid.CreateVersion7():N}", 10m, Now);
-        var user = User.Create(tenant.Id, $"t-{Guid.CreateVersion7():N}@test.dmeo", "hash", "User", UserRole.TenantUser, Now);
-        var document = Document.Create(tenant.Id, user.Id, "report.pdf", Guid.CreateVersion7().ToString("N"), 100, Now);
+        var user = User.Create(
+            tenant.Id,
+            $"t-{Guid.CreateVersion7():N}@test.dmeo",
+            "hash",
+            "User",
+            UserRole.TenantUser,
+            Now
+        );
+        var document = Document.Create(
+            tenant.Id,
+            user.Id,
+            "report.pdf",
+            Guid.CreateVersion7().ToString("N"),
+            100,
+            Now
+        );
         prepare?.Invoke(document);
         _storage.Files[document.StorageKey] = "%PDF-1.7 test"u8.ToArray();
 
@@ -295,14 +395,19 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         await using var scope = db.CreateScope(document.TenantId);
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var saved = await context.Documents.SingleAsync(d => d.Id == document.Id, Ct);
-        var chunks = await context.Chunks.Where(c => c.DocumentId == document.Id).OrderBy(c => c.Ordinal).ToListAsync(Ct);
+        var chunks = await context
+            .Chunks.Where(c => c.DocumentId == document.Id)
+            .OrderBy(c => c.Ordinal)
+            .ToListAsync(Ct);
         return (saved, chunks);
     }
 
     private async Task<List<LlmCall>> LoadCallsAsync(Guid tenantId)
     {
         await using var scope = db.CreateScope(tenantId);
-        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().LlmCalls.ToListAsync(Ct);
+        return await scope
+            .ServiceProvider.GetRequiredService<AppDbContext>()
+            .LlmCalls.ToListAsync(Ct);
     }
 
     /// <summary>Returns a fixed vector per text and bills 10 tokens per text, at the real price.</summary>
@@ -316,13 +421,18 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         public List<string> Texts { get; } = [];
         public List<int> BatchSizes { get; } = [];
 
-        public Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
+        public Task<EmbeddingBatch> EmbedAsync(
+            IReadOnlyList<string> texts,
+            CancellationToken cancellationToken
+        )
         {
             Texts.AddRange(texts);
             BatchSizes.Add(texts.Count);
             var tokens = texts.Count * 10;
             var vectors = texts.Select(_ => Enumerable.Repeat(0.1f, Dimensions).ToArray()).ToList();
-            return Task.FromResult(new EmbeddingBatch(vectors, tokens, tokens * 0.02m / 1_000_000m));
+            return Task.FromResult(
+                new EmbeddingBatch(vectors, tokens, tokens * 0.02m / 1_000_000m)
+            );
         }
     }
 
@@ -337,15 +447,18 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
             _listener = new ActivityListener
             {
                 ShouldListenTo = SourceFilter => SourceFilter.Name == Telemetry.IngestionSourceName,
-                Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
+                Sample = (ref ActivityCreationOptions<ActivityContext> _) =>
+                    ActivitySamplingResult.AllDataAndRecorded,
                 ActivityStopped = _spans.Enqueue,
-            }
-            ;
+            };
             ActivitySource.AddActivityListener(_listener);
         }
 
         public Activity RootOf(Guid documentId) =>
-            Assert.Single(_spans, s => s.OperationName == "ingest document" && Equals(s.GetTagItem("document.id"), documentId));
+            Assert.Single(_spans, s =>
+                s.OperationName == "ingest document"
+                && Equals(s.GetTagItem("document.id"), documentId)
+            );
 
         public List<Activity> ChildrenOf(Activity root) =>
             [.. _spans.Where(S => S.ParentSpanId == root.SpanId).OrderBy(S => S.StartTimeUtc)];
@@ -375,10 +488,16 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
 
         public int Calls { get; private set; }
 
-        public Task<ParsedDocument> ParseAsync(Stream pdf, string fileName, CancellationToken cancellationToken)
+        public Task<ParsedDocument> ParseAsync(
+            Stream pdf,
+            string fileName,
+            CancellationToken cancellationToken
+        )
         {
             Calls++;
-            return _error is null ? Task.FromResult(_result!) : Task.FromException<ParsedDocument>(_error);
+            return _error is null
+                ? Task.FromResult(_result!)
+                : Task.FromException<ParsedDocument>(_error);
         }
     }
 
@@ -389,11 +508,13 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         public Task<Stream> OpenReadAsync(string key, CancellationToken cancellationToken) =>
             Task.FromResult<Stream>(new MemoryStream(Files[key], writable: false));
 
-        public Task SaveAsync(string key, Stream content, CancellationToken cancellationToken) => throw
-            new NotSupportedException();
+        public Task SaveAsync(string key, Stream content, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
-        public Task DeleteAsync(string key, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task DeleteAsync(string key, CancellationToken cancellationToken) =>
+            throw new NotSupportedException();
 
-        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) => Task.FromResult(true);
+        public Task<bool> IsAvailableAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(true);
     }
 }

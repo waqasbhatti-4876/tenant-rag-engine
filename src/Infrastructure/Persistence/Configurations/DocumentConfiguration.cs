@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Users;
@@ -18,7 +17,15 @@ internal sealed class DocumentConfiguration : IEntityTypeConfiguration<Document>
         builder.HasIndex(d => new { d.TenantId, d.Sha256 }).IsUnique();
         builder.HasIndex(d => new { d.TenantId, d.Status });
 
-        builder.HasOne<Tenant>().WithMany().HasForeignKey(d => d.TenantId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<User>().WithMany().HasForeignKey(d => d.UploadedBy).OnDelete(DeleteBehavior.Restrict);
+        builder
+            .HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(d => d.TenantId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder
+            .HasOne<User>()
+            .WithMany()
+            .HasForeignKey(d => d.UploadedBy)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

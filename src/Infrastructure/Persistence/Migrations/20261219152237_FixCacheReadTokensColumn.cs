@@ -13,7 +13,8 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
             migrationBuilder.RenameColumn(
                 name: "cache_readk_tokens",
                 table: "llm_calls",
-                newName: "cache_read_tokens");
+                newName: "cache_read_tokens"
+            );
         }
 
         /// <inheritdoc />
@@ -22,7 +23,8 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
             migrationBuilder.RenameColumn(
                 name: "cache_read_tokens",
                 table: "llm_calls",
-                newName: "cache_readk_tokens");
+                newName: "cache_readk_tokens"
+            );
         }
     }
 }

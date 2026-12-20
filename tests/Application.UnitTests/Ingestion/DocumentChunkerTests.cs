@@ -14,13 +14,21 @@ public sealed class DocumentChunkerTests
     public void Each_section_becomes_a_parent_with_children()
     {
         var chunks = Split(
-            Heading("Results"), Paragraph("Income went up."),
-            Heading("Outlook"), Paragraph("We expect growth.")
+            Heading("Results"),
+            Paragraph("Income went up."),
+            Heading("Outlook"),
+            Paragraph("We expect growth.")
         );
 
         Assert.Equal(["Results", "Outlook"], Parents(chunks).Select(p => p.Heading));
-        Assert.Equal(["Income went up.", "We expect growth."], Children(chunks).Select(c => c.Content));
-        Assert.Equal(Parents(chunks).Select(p => (Guid?)p.Id), Children(chunks).Select(c => c.ParentId));
+        Assert.Equal(
+            ["Income went up.", "We expect growth."],
+            Children(chunks).Select(c => c.Content)
+        );
+        Assert.Equal(
+            Parents(chunks).Select(p => (Guid?)p.Id),
+            Children(chunks).Select(c => c.ParentId)
+        );
         Assert.All(chunks, c => Assert.Equal((TenantId, DocumentId), (c.TenantId, c.DocumentId)));
         Assert.Equal([0, 1, 2, 3], chunks.Select(c => c.Ordinal));
     }
@@ -28,9 +36,16 @@ public sealed class DocumentChunkerTests
     [Fact]
     public void Headings_directly_under_each_other_are_joined()
     {
-        var chunks = Split(Heading("Financial Statements"), Heading("Income statement"), Paragraph("Text."));
+        var chunks = Split(
+            Heading("Financial Statements"),
+            Heading("Income statement"),
+            Paragraph("Text.")
+        );
 
-        Assert.Equal("Financial Statements > Income statement", Assert.Single(Parents(chunks)).Heading);
+        Assert.Equal(
+            "Financial Statements > Income statement",
+            Assert.Single(Parents(chunks)).Heading
+        );
     }
 
     [Fact]
@@ -39,9 +54,12 @@ public sealed class DocumentChunkerTests
         var chunks = Split(Heading("Long"), Paragraph(Sentences(400)));
 
         Assert.True(Parents(chunks).Count > 1);
-        Assert.All(Parents(chunks), p => Assert.InRange(p.TokenCount, 1, DocumentChunker.ParentMaxTokens));
-        Assert.All(Children(chunks), c => Assert.InRange(c.TokenCount, 1, DocumentChunker.ChildMaxTokens));
-
+        Assert.All(Parents(chunks), p =>
+            Assert.InRange(p.TokenCount, 1, DocumentChunker.ParentMaxTokens)
+        );
+        Assert.All(Children(chunks), c =>
+            Assert.InRange(c.TokenCount, 1, DocumentChunker.ChildMaxTokens)
+        );
     }
 
     [Fact]
@@ -85,7 +103,9 @@ public sealed class DocumentChunkerTests
     {
         var chunks = Split(Paragraph(string.Join(' ', Enumerable.Repeat("word", 2000))));
 
-        Assert.All(Children(chunks), c => Assert.InRange(c.TokenCount, 1, DocumentChunker.ChildMaxTokens));
+        Assert.All(Children(chunks), c =>
+            Assert.InRange(c.TokenCount, 1, DocumentChunker.ChildMaxTokens)
+        );
         Assert.Equal(2000, Parents(chunks).Sum(p => p.TokenCount));
     }
 
@@ -105,7 +125,6 @@ public sealed class DocumentChunkerTests
             Assert.Equal((4, 5), (c.PageStart, c.PageEnd));
             Assert.Equal([first, second], c.BoundingBoxes); // two sentences, but box only one
         });
-
     }
 
     [Fact]
@@ -119,32 +138,48 @@ public sealed class DocumentChunkerTests
     [Fact]
     public void Layout_padding_is_removed()
     {
-        var chunks = Split(Table("| Item      | Page |\n|-----------|------|\n| Notes........ | 10   |"));
+        var chunks = Split(
+            Table("| Item      | Page |\n|-----------|------|\n| Notes........ | 10   |")
+        );
 
-        Assert.Equal("| Item | Page |\n|---|---|\n| Notes... | 10 |", Assert.Single(Children(chunks)).Content);
+        Assert.Equal(
+            "| Item | Page |\n|---|---|\n| Notes... | 10 |",
+            Assert.Single(Children(chunks)).Content
+        );
     }
 
     private IReadOnlyList<Chunk> Split(params ParsedElement[] elements) =>
         _chunker.Split(TenantId, DocumentId, new ParsedDocument(10, elements));
 
-    private static List<Chunk> Parents(IEnumerable<Chunk> chunks) => [.. chunks.Where(c => c.Kind == ChunkKind.Parent)];
+    private static List<Chunk> Parents(IEnumerable<Chunk> chunks) =>
+        [.. chunks.Where(c => c.Kind == ChunkKind.Parent)];
 
-    private static List<Chunk> Children(IEnumerable<Chunk> chunks) => [.. chunks.Where(c => c.Kind == ChunkKind.Child)];
+    private static List<Chunk> Children(IEnumerable<Chunk> chunks) =>
+        [.. chunks.Where(c => c.Kind == ChunkKind.Child)];
 
     private static ParsedElement Heading(string text) => new(ParsedElementType.Heading, text, Box);
 
-    private static ParsedElement Paragraph(string text) => new(ParsedElementType.Paragraph, text, Box);
+    private static ParsedElement Paragraph(string text) =>
+        new(ParsedElementType.Paragraph, text, Box);
 
-    private static ParsedElement Table(string markdown) => new(ParsedElementType.Table, markdown, Box);
+    private static ParsedElement Table(string markdown) =>
+        new(ParsedElementType.Table, markdown, Box);
 
     private static readonly BoundingBox Box = new(1, 72, 90, 300, 18);
 
     /// <summary>Every sentence has exactly 10 words.</summary>
-    private static string Sentences(int count) => string.Join(' ', Enumerable.Range(1, count).Select(i => $"Sentence {i} has exactly ten words in it to count."));
+    private static string Sentences(int count) =>
+        string.Join(
+            ' ',
+            Enumerable
+                .Range(1, count)
+                .Select(i => $"Sentence {i} has exactly ten words in it to count.")
+        );
 
     /// <summary>1 word = 1 token, so the tests can be checked by hand.</summary>
     private sealed class WordCounter : ITokenCounter
     {
-        public int Count(string text) => text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        public int Count(string text) =>
+            text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
     }
 }

@@ -1,5 +1,4 @@
 using System.Text;
-
 using TenantRag.Domain.Chunks;
 
 namespace TenantRag.Application.Ingestion;
@@ -8,7 +7,6 @@ namespace TenantRag.Application.Ingestion;
 /// Turns parsed elements into parent chunks (one section, read by the LLM) and
 /// child chunks (small pieces of it, searched by vector). See 03-ingestion-pipeline.md §4.2.
 /// </summary>
-
 public sealed class DocumentChunker(ITokenCounter tokens)
 {
     public const int ParentMaxTokens = 1500;
@@ -28,14 +26,34 @@ public sealed class DocumentChunker(ITokenCounter tokens)
             foreach (var parentPieces in PackParents(pieces))
             {
                 var content = Join(parentPieces);
-                var parent = Chunk.CreateParent(tenantId, documentId, chunks.Count, section.Heading, content, tokens.Count(content), parentPieces.Min(p => p.Box.Page), parentPieces.Max(p => p.Box.Page), Boxes(parentPieces));
+                var parent = Chunk.CreateParent(
+                    tenantId,
+                    documentId,
+                    chunks.Count,
+                    section.Heading,
+                    content,
+                    tokens.Count(content),
+                    parentPieces.Min(p => p.Box.Page),
+                    parentPieces.Max(p => p.Box.Page),
+                    Boxes(parentPieces)
+                );
 
                 chunks.Add(parent);
 
                 foreach (var childPieces in PackChildren(parentPieces))
                 {
                     content = Join(childPieces);
-                    chunks.Add(Chunk.CreateChild(parent, chunks.Count, content, tokens.Count(content), childPieces.Min(p => p.Box.Page), childPieces.Max(p => p.Box.Page), Boxes(childPieces)));
+                    chunks.Add(
+                        Chunk.CreateChild(
+                            parent,
+                            chunks.Count,
+                            content,
+                            tokens.Count(content),
+                            childPieces.Min(p => p.Box.Page),
+                            childPieces.Max(p => p.Box.Page),
+                            Boxes(childPieces)
+                        )
+                    );
                 }
             }
         }
@@ -71,9 +89,9 @@ public sealed class DocumentChunker(ITokenCounter tokens)
         }
 
         // Headings at the very end have no body: keep their text as content so it can still be found.
-        if (headings.Count > 0) sections.Add(new Section(null, headings));
+        if (headings.Count > 0)
+            sections.Add(new Section(null, headings));
         return sections;
-
     }
 
     private static string? HeadingPath(List<ParsedElement> headings) =>
@@ -93,7 +111,8 @@ public sealed class DocumentChunker(ITokenCounter tokens)
             current.Add(piece);
         }
 
-        if (current.Count > 0) yield return current;
+        if (current.Count > 0)
+            yield return current;
     }
 
     private static IEnumerable<List<Piece>> PackChildren(List<Piece> pieces)
@@ -104,7 +123,8 @@ public sealed class DocumentChunker(ITokenCounter tokens)
             if (piece.IsTable)
             {
                 // A table is always a child of its own.
-                if (current.Count > 0) yield return current;
+                if (current.Count > 0)
+                    yield return current;
                 yield return [piece];
                 current = [];
                 continue;
@@ -114,13 +134,15 @@ public sealed class DocumentChunker(ITokenCounter tokens)
             {
                 yield return current;
                 current = LastSentences(current);
-                if (TotalTokens(current) + piece.Tokens > ChildMaxTokens) current = [];
+                if (TotalTokens(current) + piece.Tokens > ChildMaxTokens)
+                    current = [];
             }
 
             current.Add(piece);
         }
 
-        if (current.Count > 0) yield return current;
+        if (current.Count > 0)
+            yield return current;
     }
 
     /// <summary>The overlap: whole sentences from the end of the previous child, up to 50 tokens.</summary>
@@ -129,7 +151,8 @@ public sealed class DocumentChunker(ITokenCounter tokens)
         var overlap = new List<Piece>();
         for (var i = pieces.Count - 1; i >= 0; i--)
         {
-            if (TotalTokens(overlap) + pieces[i].Tokens > OverlapTokens) break;
+            if (TotalTokens(overlap) + pieces[i].Tokens > OverlapTokens)
+                break;
             overlap.Insert(0, pieces[i]);
         }
 
@@ -147,7 +170,7 @@ public sealed class DocumentChunker(ITokenCounter tokens)
                 (true, false) => " ", // next sentence of the same paragraphs
                 (true, true) => "\n", // next rows of the same table
                 (false, false) => "\n", // next paragraph or list item
-                (false, true) => "\n\n"
+                (false, true) => "\n\n",
             };
             text.Append(seperator).Append(sameElement ? piece.FollowUpText : piece.Text);
         }
@@ -157,5 +180,6 @@ public sealed class DocumentChunker(ITokenCounter tokens)
 
     private static int TotalTokens(List<Piece> pieces) => pieces.Sum(p => p.Tokens);
 
-    private static List<BoundingBox> Boxes(List<Piece> pieces) => pieces.Select(p => p.Box).Distinct().ToList();
+    private static List<BoundingBox> Boxes(List<Piece> pieces) =>
+        pieces.Select(p => p.Box).Distinct().ToList();
 }

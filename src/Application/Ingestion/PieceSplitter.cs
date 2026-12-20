@@ -8,11 +8,15 @@ internal sealed partial class PieceSplitter(ITokenCounter tokens, int maxTokens)
     public IEnumerable<Piece> Split(ParsedElement element, int elementIndex)
     {
         var text = Clean(element.Text);
-        if (text.Length == 0) return [];
+        if (text.Length == 0)
+            return [];
 
         return element.Type == ParsedElementType.Table
             ? SplitTable(text).Select(t => NewPiece(t.Text, t.FollowUp, isTable: true))
-            : SentenceEnd().Split(text).SelectMany(s => SplitLongText(s, maxTokens)).Select(s => NewPiece(s, s, isTable: false));
+            : SentenceEnd()
+                .Split(text)
+                .SelectMany(s => SplitLongText(s, maxTokens))
+                .Select(s => NewPiece(s, s, isTable: false));
 
         Piece NewPiece(string own, string followUp, bool isTable) =>
             new Piece(elementIndex, isTable, own, followUp, tokens.Count(own), element.Box);
@@ -40,14 +44,17 @@ internal sealed partial class PieceSplitter(ITokenCounter tokens, int maxTokens)
         var header = string.Join('\n', lines.Take(2)) + '\n';
         // A huge header would leave no room for rows: keep it once, as an ordinary row.
         var repeatHeader = lines.Length > 2 && tokens.Count(header) <= maxTokens / 2;
-        if (!repeatHeader) header = "";
+        if (!repeatHeader)
+            header = "";
 
         var room = maxTokens - tokens.Count(header);
         var rows = new List<string>();
         var rowsTokens = 0;
         var isFirst = true;
 
-        foreach (var row in lines.Skip(repeatHeader ? 2 : 0).SelectMany(row => SplitLongText(row, room)))
+        foreach (
+            var row in lines.Skip(repeatHeader ? 2 : 0).SelectMany(row => SplitLongText(row, room))
+        )
         {
             var rowTokens = tokens.Count(row + '\n');
             if (rows.Count > 0 && rowsTokens + rowTokens > room)
@@ -59,7 +66,8 @@ internal sealed partial class PieceSplitter(ITokenCounter tokens, int maxTokens)
             rowsTokens += rowTokens;
         }
 
-        if (rows.Count > 0) yield return TakeRows();
+        if (rows.Count > 0)
+            yield return TakeRows();
 
         (string, string) TakeRows()
         {
@@ -75,12 +83,14 @@ internal sealed partial class PieceSplitter(ITokenCounter tokens, int maxTokens)
     /// <summary>Last resort for one huge sentence or table row: cut in half, at a space if there is one.</summary>
     private IEnumerable<string> SplitLongText(string text, int limit)
     {
-        if (text.Length < 2 || tokens.Count(text) <= limit) return [text];
+        if (text.Length < 2 || tokens.Count(text) <= limit)
+            return [text];
 
         var middle = text.Length / 2;
         var space = text.LastIndexOf(' ', middle);
         var cut = space > 0 ? space : middle;
-        return SplitLongText(text[..cut].TrimEnd(), limit).Concat(SplitLongText(text[cut..].TrimStart(), limit));
+        return SplitLongText(text[..cut].TrimEnd(), limit)
+            .Concat(SplitLongText(text[cut..].TrimStart(), limit));
     }
 
     // A space after . ! or ? that is followed by a capital letter, digit, quote or bracket.

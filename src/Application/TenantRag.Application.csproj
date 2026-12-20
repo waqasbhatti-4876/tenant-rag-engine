@@ -1,11 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
-
   <ItemGroup>
     <ProjectReference Include="..\Domain\TenantRag.Domain.csproj" />
   </ItemGroup>
 
-  <PropertyGroup>
-
-  </PropertyGroup>
-
+  <PropertyGroup></PropertyGroup>
 </Project>

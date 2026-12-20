@@ -1,5 +1,4 @@
 using Hangfire;
-
 using TenantRag.Infrastructure;
 using TenantRag.Infrastructure.Observability;
 

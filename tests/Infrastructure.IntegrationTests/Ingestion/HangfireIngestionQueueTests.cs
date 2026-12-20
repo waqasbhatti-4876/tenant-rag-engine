@@ -1,7 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
-
 using Npgsql;
-
 using TenantRag.Application.Ingestion;
 using TenantRag.Infrastructure.IntegrationTests.Fixtures;
 
@@ -25,13 +23,16 @@ public sealed class HangfireIngestionQueueTests(PostgresFixture db) : IClassFixt
 
         await using (var scope = services.CreateAsyncScope())
         {
-            scope.ServiceProvider.GetRequiredService<IIngestionQueue>().Enqueue(tenantId, documentId);
+            scope
+                .ServiceProvider.GetRequiredService<IIngestionQueue>()
+                .Enqueue(tenantId, documentId);
         }
 
         await using var connection = new NpgsqlConnection(db.AppUserConnectionString);
         await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand(
-            "SELECT invocationdata::text, arguments::text FROM hangfire.job", connection
+            "SELECT invocationdata::text, arguments::text FROM hangfire.job",
+            connection
         );
         await using var reader = await command.ExecuteReaderAsync(Ct);
 

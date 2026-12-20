@@ -1,5 +1,4 @@
 using System.Diagnostics;
-
 using OpenTelemetry.Trace;
 
 namespace TenantRag.Infrastructure.Observability;
@@ -14,6 +13,10 @@ public sealed class SkipStandaloneClientCallsSampler : Sampler
 {
     public override SamplingResult ShouldSample(in SamplingParameters samplingParameters)
     {
-        return new(samplingParameters.Kind == ActivityKind.Client ? SamplingDecision.Drop : SamplingDecision.RecordAndSample);
+        return new(
+            samplingParameters.Kind == ActivityKind.Client
+                ? SamplingDecision.Drop
+                : SamplingDecision.RecordAndSample
+        );
     }
 }

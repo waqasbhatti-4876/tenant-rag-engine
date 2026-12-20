@@ -15,9 +15,9 @@ public sealed class TenantMiddleware(RequestDelegate next)
             var claim = httpContext.User.FindFirst(TenantClaimTypes.TenantId)?.Value;
             if (!Guid.TryParse(claim, out var tenantId))
             {
-               // A valid signature but no tenant: never guess. Treat as unauthenticated.
-               httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
-               return; 
+                // A valid signature but no tenant: never guess. Treat as unauthenticated.
+                httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
             }
 
             tenantContext.SetTenant(tenantId);

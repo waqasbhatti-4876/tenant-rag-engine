@@ -10,14 +10,22 @@ public sealed class User : Entity, ITenantOwned
     public string DisplayName { get; private set; } = null!;
     public UserRole Role { get; private set; }
     public int FailedLoginCount { get; private set; }
-    public DateTimeOffset? LockoutUntil {get; private set; }
+    public DateTimeOffset? LockoutUntil { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
     private User() { } // used by EF Core
-    
-    public static User Create(Guid tenantId, string email, string passwordHash, string displayName, UserRole role, DateTimeOffset now)
+
+    public static User Create(
+        Guid tenantId,
+        string email,
+        string passwordHash,
+        string displayName,
+        UserRole role,
+        DateTimeOffset now
+    )
     {
-        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant is required", nameof(tenantId));
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("Tenant is required", nameof(tenantId));
         ArgumentException.ThrowIfNullOrWhiteSpace(email);
         ArgumentException.ThrowIfNullOrWhiteSpace(passwordHash);
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
@@ -38,7 +46,7 @@ public sealed class User : Entity, ITenantOwned
     public void RecordFailedLogin(DateTimeOffset now, int maxAttempts, TimeSpan lockoutDuration)
     {
         FailedLoginCount++;
-        if(FailedLoginCount >= maxAttempts)
+        if (FailedLoginCount >= maxAttempts)
         {
             LockoutUntil = now + lockoutDuration;
             FailedLoginCount = 0;

@@ -1,9 +1,7 @@
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
-
 using Microsoft.Extensions.Options;
-
 using TenantRag.Application.Documents;
 
 namespace TenantRag.Infrastructure.Storage;

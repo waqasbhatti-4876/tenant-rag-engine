@@ -11,7 +11,16 @@ public sealed class LlmCallTests
     {
         var tenantId = Guid.CreateVersion7();
 
-        var call = LlmCall.Create(tenantId, LlmPurpose.EmbedIngest, "text-embedding-3-small", 1200, 0, 0.000024m, 350, Now);
+        var call = LlmCall.Create(
+            tenantId,
+            LlmPurpose.EmbedIngest,
+            "text-embedding-3-small",
+            1200,
+            0,
+            0.000024m,
+            350,
+            Now
+        );
 
         Assert.Equal(tenantId, call.TenantId);
         Assert.Equal(LlmPurpose.EmbedIngest, call.Purpose);
@@ -23,8 +32,14 @@ public sealed class LlmCallTests
     [Fact]
     public void Create_refuses_a_missing_tenant_or_negative_numbers()
     {
-        Assert.Throws<ArgumentException>(() => LlmCall.Create(Guid.Empty, LlmPurpose.Answer, "m", 1, 1, 0m, 1, Now));
-        Assert.Throws<ArgumentOutOfRangeException>(() => LlmCall.Create(Guid.CreateVersion7(), LlmPurpose.Answer, "m", -1, 1, 0m, 1, Now));
-        Assert.Throws<ArgumentOutOfRangeException>(() => LlmCall.Create(Guid.CreateVersion7(), LlmPurpose.Answer, "m", 1, 1, -0.01m, 1, Now));
+        Assert.Throws<ArgumentException>(() =>
+            LlmCall.Create(Guid.Empty, LlmPurpose.Answer, "m", 1, 1, 0m, 1, Now)
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            LlmCall.Create(Guid.CreateVersion7(), LlmPurpose.Answer, "m", -1, 1, 0m, 1, Now)
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            LlmCall.Create(Guid.CreateVersion7(), LlmPurpose.Answer, "m", 1, 1, -0.01m, 1, Now)
+        );
     }
 }

@@ -8,7 +8,15 @@ public class UserTests
     private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
     private const int MaxAttempts = 5;
 
-    private static User NewUser() => User.Create(Guid.CreateVersion7(), " Waqas@Example.COM ", "hash", "Waqas", UserRole.TenantUser, Now);
+    private static User NewUser() =>
+        User.Create(
+            Guid.CreateVersion7(),
+            " Waqas@Example.COM ",
+            "hash",
+            "Waqas",
+            UserRole.TenantUser,
+            Now
+        );
 
     [Fact]
     public void Create_normalizes_email_to_lowercase()

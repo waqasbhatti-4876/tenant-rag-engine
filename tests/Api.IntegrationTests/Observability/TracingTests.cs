@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net.Http.Headers;
-
 using TenantRag.Api.Realtime;
 
 namespace TenantRag.Api.IntegrationTests.Observability;
@@ -17,11 +16,21 @@ public sealed class TracingTests(ApiFactory api) : IClassFixture<ApiFactory>
         var token = await api.LoginAsync(user.Email);
         using var client = api.CreateClient();
 
-        var trace = await SendInOwnTraceAsync(client, HttpMethod.Post, $"{ChatHub.Path}/negotiate?negotiateVersion=1&access_token={token}");
+        var trace = await SendInOwnTraceAsync(
+            client,
+            HttpMethod.Post,
+            $"{ChatHub.Path}/negotiate?negotiateVersion=1&access_token={token}"
+        );
 
         var span = await WaitForRequestSpanAsync(trace);
-        Assert.DoesNotContain(span.TagObjects, tag => tag.Value?.ToString()?.Contains(token, StringComparison.Ordinal) == true);
-        Assert.Contains("access_token=Redacted", span.GetTagItem("url.query") as string, StringComparison.Ordinal);
+        Assert.DoesNotContain(span.TagObjects, tag =>
+            tag.Value?.ToString()?.Contains(token, StringComparison.Ordinal) == true
+        );
+        Assert.Contains(
+            "access_token=Redacted",
+            span.GetTagItem("url.query") as string,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -29,7 +38,10 @@ public sealed class TracingTests(ApiFactory api) : IClassFixture<ApiFactory>
     {
         var (_, user) = await api.SeedUserAsync();
         using var client = api.CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await api.LoginAsync(user.Email));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            await api.LoginAsync(user.Email)
+        );
 
         var health = await SendInOwnTraceAsync(client, HttpMethod.Get, "/health/live");
         var documents = await SendInOwnTraceAsync(client, HttpMethod.Get, "/api/v1/documents");
@@ -44,7 +56,11 @@ public sealed class TracingTests(ApiFactory api) : IClassFixture<ApiFactory>
     /// process reports to every exporter, and test classes run in parallel, so the trace id is how we
     /// find our span among the spans of other tests.
     /// </summary>
-    private static async Task<ActivityTraceId> SendInOwnTraceAsync(HttpClient client, HttpMethod method, string url)
+    private static async Task<ActivityTraceId> SendInOwnTraceAsync(
+        HttpClient client,
+        HttpMethod method,
+        string url
+    )
     {
         var traceId = ActivityTraceId.CreateRandom();
         using var request = new HttpRequestMessage(method, url);
@@ -60,7 +76,8 @@ public sealed class TracingTests(ApiFactory api) : IClassFixture<ApiFactory>
     {
         for (var i = 0; i < 50; i++)
         {
-            var span = Snapshot().FirstOrDefault(s => s.Kind == ActivityKind.Server && s.TraceId == traceId);
+            var span = Snapshot()
+                .FirstOrDefault(s => s.Kind == ActivityKind.Server && s.TraceId == traceId);
             if (span is not null)
                 return span;
 

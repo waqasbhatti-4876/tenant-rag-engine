@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Usage;
 
@@ -20,6 +19,10 @@ internal sealed class LlmCallConfiguration : IEntityTypeConfiguration<LlmCall>
         builder.HasIndex(c => new { c.TenantId, c.CreatedAt });
 
         // message_id gets its foreign key when the messages table arrives (Week 2).
-        builder.HasOne<Tenant>().WithMany().HasForeignKey(c => c.TenantId).OnDelete(DeleteBehavior.Cascade);
+        builder
+            .HasOne<Tenant>()
+            .WithMany()
+            .HasForeignKey(c => c.TenantId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

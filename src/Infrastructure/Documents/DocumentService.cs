@@ -1,10 +1,7 @@
 using System.Security.Cryptography;
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-
 using Npgsql;
-
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
 using TenantRag.Application.Tenancy;
@@ -137,7 +134,10 @@ public sealed class DocumentService(
     public async Task<RetryOutcome> RetryAsync(Guid documentId, CancellationToken cancellationToken)
     {
         // Tenant-filtered: another tenant's document is simply "not found" (05-api-contracts.md §1).
-        var document = await db.Documents.FirstOrDefaultAsync(d => d.Id == documentId, cancellationToken);
+        var document = await db.Documents.FirstOrDefaultAsync(
+            d => d.Id == documentId,
+            cancellationToken
+        );
         if (document is null)
             return RetryOutcome.NotFound;
         if (document.Status != DocumentStatus.Failed)
@@ -155,7 +155,14 @@ public sealed class DocumentService(
     /// <summary>Other open tabs of this tenant see the new or retried document at once.</summary>
     private Task NotifyAsync(Document document, CancellationToken cancellationToken) =>
         statusNotifier.NotifyAsync(
-            new DocumentStatusChanged(document.TenantId, document.Id, document.Status, Progress: null, document.Error), cancellationToken
+            new DocumentStatusChanged(
+                document.TenantId,
+                document.Id,
+                document.Status,
+                Progress: null,
+                document.Error
+            ),
+            cancellationToken
         );
 
     private Task<Guid?> FindBySha256Async(string sha256, CancellationToken cancellationToken) =>

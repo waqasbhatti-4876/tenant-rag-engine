@@ -1,9 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-
 using TenantRag.Application.Documents;
 using TenantRag.Infrastructure.Persistence;
 
@@ -14,7 +12,10 @@ namespace TenantRag.Infrastructure.Documents;
 /// (<see cref="PostgresDocumentStatusListener"/>), so the Worker needs no direct line to the Api
 /// and no extra message broker is needed (ADR-002: one Postgres for everything).
 /// </summary>
-public sealed class PostgresDocumentStatusNotifier(AppDbContext db, ILogger<PostgresDocumentStatusNotifier> logger) : IDocumentStatusNotifier
+public sealed class PostgresDocumentStatusNotifier(
+    AppDbContext db,
+    ILogger<PostgresDocumentStatusNotifier> logger
+) : IDocumentStatusNotifier
 {
     public const string Channel = "document_status";
 
@@ -23,7 +24,7 @@ public sealed class PostgresDocumentStatusNotifier(AppDbContext db, ILogger<Post
 
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new JsonStringEnumConverter() },
     };
 
     public async Task NotifyAsync(DocumentStatusChanged change, CancellationToken cancellationToken)
@@ -36,13 +37,20 @@ public sealed class PostgresDocumentStatusNotifier(AppDbContext db, ILogger<Post
         var payload = JsonSerializer.Serialize(change, Json);
         try
         {
-            await db.Database.ExecuteSqlAsync($"SELECT pg_notify({Channel}, {payload})", cancellationToken);
+            await db.Database.ExecuteSqlAsync(
+                $"SELECT pg_notify({Channel}, {payload})",
+                cancellationToken
+            );
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // Best effort: the status is already saved, the browser sees it on its next refresh.
-            logger.LogWarning(ex, "Could not announce status {Status} of document {DocumentId}", change.Status, change.DocumentId);
+            logger.LogWarning(
+                ex,
+                "Could not announce status {Status} of document {DocumentId}",
+                change.Status,
+                change.DocumentId
+            );
         }
     }
-
 }

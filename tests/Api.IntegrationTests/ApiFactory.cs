@@ -2,9 +2,7 @@ using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
-
 using Amazon.S3.Model;
-
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -12,9 +10,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-
 using OpenTelemetry.Trace;
-
 using TenantRag.Api.Auth;
 using TenantRag.Api.IntegrationTests.Fakes;
 using TenantRag.Api.Realtime;
@@ -60,7 +56,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<IDocumentStorage>(Storage);
             services.RemoveAll<IIngestionQueue>();
             services.AddSingleton<IIngestionQueue>(IngestionQueue);
-            services.ConfigureOpenTelemetryTracerProvider(tracing => tracing.AddInMemoryExporter(Spans));
+            services.ConfigureOpenTelemetryTracerProvider(tracing =>
+                tracing.AddInMemoryExporter(Spans)
+            );
         });
     }
 
@@ -68,8 +66,20 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<(Tenant Tenant, User User)> SeedUserAsync(UserRole role = UserRole.TenantUser)
     {
         var now = DateTimeOffset.UtcNow;
-        var tenant = Tenant.Create("Tenant " + Guid.CreateVersion7().ToString("N")[..8], $"t-{Guid.CreateVersion7():N}", 10m, now);
-        var user = User.Create(tenant.Id, $"user-{Guid.CreateVersion7():N}@test.demo", new PasswordHasher().Hash(Password), "Test User", role, now);
+        var tenant = Tenant.Create(
+            "Tenant " + Guid.CreateVersion7().ToString("N")[..8],
+            $"t-{Guid.CreateVersion7():N}",
+            10m,
+            now
+        );
+        var user = User.Create(
+            tenant.Id,
+            $"user-{Guid.CreateVersion7():N}@test.demo",
+            new PasswordHasher().Hash(Password),
+            "Test User",
+            role,
+            now
+        );
 
         await using var migrator = _database.CreateMigrationContext();
         migrator.AddRange(tenant, user);
@@ -80,7 +90,14 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>A document of this user's tenant, put straight into the database (status changes via <paramref name="prepare"/>).</summary>
     public async Task<Document> SeedDocumentAsync(User owner, Action<Document>? prepare = null)
     {
-        var document = Document.Create(owner.TenantId, owner.Id, "seeded.pdf", Guid.CreateVersion7().ToString("N"), 100, DateTimeOffset.UtcNow);
+        var document = Document.Create(
+            owner.TenantId,
+            owner.Id,
+            "seeded.pdf",
+            Guid.CreateVersion7().ToString("N"),
+            100,
+            DateTimeOffset.UtcNow
+        );
         prepare?.Invoke(document);
 
         await using var migrator = _database.CreateMigrationContext();
@@ -93,7 +110,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<HttpClient> CreateClientForAsync(string email)
     {
         var client = CreateClient();
-        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await LoginAsync(email));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
+            "Bearer",
+            await LoginAsync(email)
+        );
         return client;
     }
 
@@ -101,7 +121,10 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<string> LoginAsync(string email)
     {
         using var client = CreateClient();
-        var response = await client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(email, Password));
+        var response = await client.PostAsJsonAsync(
+            "/api/v1/auth/login",
+            new LoginRequest(email, Password)
+        );
         response.EnsureSuccessStatusCode();
         var login = await response.Content.ReadFromJsonAsync<LoginResponse>();
         return login!.AccessToken;
@@ -113,28 +136,30 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// </summary>
     public HubConnection CreateHubConnection(string? accessToken) =>
         new HubConnectionBuilder()
-            .WithUrl(
-                new Uri(Server.BaseAddress, ChatHub.Path.TrimStart('/')),
-                options =>
-                {
-                    options.HttpMessageHandlerFactory = _ => Server.CreateHandler();
-                    options.Transports = HttpTransportType.LongPolling;
-                    options.AccessTokenProvider = () => Task.FromResult(accessToken);
-                }
+            .WithUrl(new Uri(Server.BaseAddress, ChatHub.Path.TrimStart('/')), options =>
+            {
+                options.HttpMessageHandlerFactory = _ => Server.CreateHandler();
+                options.Transports = HttpTransportType.LongPolling;
+                options.AccessTokenProvider = () => Task.FromResult(accessToken);
+            })
+            .AddJsonProtocol(options =>
+                options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter())
             )
-            .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()))
             .Build();
-
 
     /// <summary>Waits until the Api listens for status changes; earlier NOTIFYs would be missed.</summary>
     public Task WaitForStatusListenerAsync() =>
-        Services.GetRequiredService<PostgresDocumentStatusListener>().Listening.WaitAsync(TimeSpan.FromSeconds(15));
+        Services
+            .GetRequiredService<PostgresDocumentStatusListener>()
+            .Listening.WaitAsync(TimeSpan.FromSeconds(15));
 
     /// <summary>Announces a change the way the Worker does (Postgres NOTIFY).</summary>
     public async Task AnnounceAsync(DocumentStatusChanged change)
     {
         await using var scope = Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<IDocumentStatusNotifier>().NotifyAsync(change, CancellationToken.None);
+        await scope
+            .ServiceProvider.GetRequiredService<IDocumentStatusNotifier>()
+            .NotifyAsync(change, CancellationToken.None);
     }
 
     public override async ValueTask DisposeAsync()

@@ -9,5 +9,5 @@ public enum LlmPurpose
     Judge,
     EmbedQuery,
     EmbedIngest,
-    RerankLlm
+    RerankLlm,
 }

@@ -1,5 +1,4 @@
 using Hangfire;
-
 using TenantRag.Application.Ingestion;
 
 namespace TenantRag.Infrastructure.Ingestion;
@@ -9,5 +8,7 @@ public sealed class HangfireIngestionQueue(IBackgroundJobClient jobs) : IIngesti
 {
     // Hangfire swaps CancellationToken.None for the Worker's shutdown token when the job runs
     public void Enqueue(Guid tenantId, Guid documentId) =>
-        jobs.Enqueue<IngestDocumentJob>(job => job.RunAsync(tenantId, documentId, CancellationToken.None));
+        jobs.Enqueue<IngestDocumentJob>(job =>
+            job.RunAsync(tenantId, documentId, CancellationToken.None)
+        );
 }

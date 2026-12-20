@@ -1,9 +1,7 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
-
 using Microsoft.Extensions.Options;
-
 using TenantRag.Application.Ingestion;
 using TenantRag.Infrastructure.Persistence.Configurations;
 
@@ -13,18 +11,23 @@ namespace TenantRag.Infrastructure.Ingestion;
 /// POST /v1/embeddings. Rate limits (429) and server errors are retried by the resilience
 /// handler registered with this HttpClient (DependencyInjection.AddIngestionPipeline).
 /// </summary>
-public sealed class OpenAiEmbeddingService(HttpClient http, IOptions<OpenAiOptions> options) : IEmbeddingService
+public sealed class OpenAiEmbeddingService(HttpClient http, IOptions<OpenAiOptions> options)
+    : IEmbeddingService
 {
     private readonly OpenAiOptions _options = options.Value;
     public string Model => _options.EmbeddingModel;
 
-    public async Task<EmbeddingBatch> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
+    public async Task<EmbeddingBatch> EmbedAsync(
+        IReadOnlyList<string> texts,
+        CancellationToken cancellationToken
+    )
     {
-        if (texts.Count == 0) return new EmbeddingBatch([], 0, 0m);
+        if (texts.Count == 0)
+            return new EmbeddingBatch([], 0, 0m);
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "embeddings")
         {
-            Content = JsonContent.Create(new EmbeddingRequest(Model, texts))
+            Content = JsonContent.Create(new EmbeddingRequest(Model, texts)),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _options.ApiKey);
 
@@ -37,9 +40,13 @@ public sealed class OpenAiEmbeddingService(HttpClient http, IOptions<OpenAiOptio
         // "index" says which input each vector belongs to; don't rely on the order of the list.
         var vectors = body.Data.OrderBy(d => d.Index).Select(d => d.Embedding).ToList();
         if (vectors.Count != texts.Count)
-            throw new InvalidOperationException($"OpenAI returned {vectors.Count} vectors for {texts.Count} texts.");
+            throw new InvalidOperationException(
+                $"OpenAI returned {vectors.Count} vectors for {texts.Count} texts."
+            );
         if (vectors.Any(v => v.Length != ChunkConfiguration.EmbeddingDimensions))
-            throw new InvalidOperationException($"Expected vectors of {ChunkConfiguration.EmbeddingDimensions} numbers from {Model}.");
+            throw new InvalidOperationException(
+                $"Expected vectors of {ChunkConfiguration.EmbeddingDimensions} numbers from {Model}."
+            );
 
         var tokens = body.Usage.PromptTokens;
         var cost = tokens * _options.EmbeddingPricePerMillionTokens / 1_000_000m;
@@ -61,5 +68,7 @@ public sealed class OpenAiEmbeddingService(HttpClient http, IOptions<OpenAiOptio
         [property: JsonPropertyName("embedding")] float[] Embedding
     );
 
-    private sealed record EmbeddingUsage([property: JsonPropertyName("prompt_tokens")] int PromptTokens);
+    private sealed record EmbeddingUsage(
+        [property: JsonPropertyName("prompt_tokens")] int PromptTokens
+    );
 }

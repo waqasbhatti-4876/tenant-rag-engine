@@ -1,14 +1,24 @@
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Common;
 
-
 namespace TenantRag.Domain.UnitTests.Chunks;
 
 public class ChunkTests
 {
     private static readonly BoundingBox[] Boxes = [new BoundingBox(1, 72, 100, 450, 60)];
 
-    private static Chunk NewParent() => Chunk.CreateParent(Guid.CreateVersion7(), Guid.CreateVersion7(), 0, "Eligibility", "Parent text", 400, 1, 2, Boxes);
+    private static Chunk NewParent() =>
+        Chunk.CreateParent(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            0,
+            "Eligibility",
+            "Parent text",
+            400,
+            1,
+            2,
+            Boxes
+        );
 
     [Fact]
     public void Child_inherits_tenant_document_and_heading_from_parent()
@@ -29,7 +39,9 @@ public class ChunkTests
     {
         var child = Chunk.CreateChild(NewParent(), 0, "Child text", 120, 1, 1, Boxes);
 
-        Assert.Throws<DomainException>(() => Chunk.CreateChild(child, 0, "Grandchild", 50, 1, 1, Boxes));
+        Assert.Throws<DomainException>(() =>
+            Chunk.CreateChild(child, 0, "Grandchild", 50, 1, 1, Boxes)
+        );
     }
 
     [Fact]
@@ -37,7 +49,9 @@ public class ChunkTests
     {
         var parent = NewParent();
 
-        Assert.Throws<DomainException>(() => parent.SetEmbedding([0.1f, 0.2f], "text-embedding-3-small"));
+        Assert.Throws<DomainException>(() =>
+            parent.SetEmbedding([0.1f, 0.2f], "text-embedding-3-small")
+        );
     }
 
     [Fact]
@@ -54,6 +68,18 @@ public class ChunkTests
     [Fact]
     public void Page_end_before_page_start_is_rejected()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Chunk.CreateParent(Guid.CreateVersion7(), Guid.CreateVersion7(), 0, null, "text", 10, 5, 3, Boxes));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Chunk.CreateParent(
+                Guid.CreateVersion7(),
+                Guid.CreateVersion7(),
+                0,
+                null,
+                "text",
+                10,
+                5,
+                3,
+                Boxes
+            )
+        );
     }
 }

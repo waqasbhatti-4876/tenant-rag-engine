@@ -1,13 +1,9 @@
 using System.Text.Json;
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-
 using NpgsqlTypes;
-
 using Pgvector;
-
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Documents;
 

@@ -1,13 +1,18 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-
 using TenantRag.Application.Auth;
 using TenantRag.Application.Tenancy;
 using TenantRag.Infrastructure.Persistence;
 
 namespace TenantRag.Infrastructure.Auth;
 
-public sealed class AuthService(AppDbContext db, TenantContext tenantContext,IPasswordHasher passwordHasher, TimeProvider timeProvider, ILogger<AuthService> logger) : IAuthService
+public sealed class AuthService(
+    AppDbContext db,
+    TenantContext tenantContext,
+    IPasswordHasher passwordHasher,
+    TimeProvider timeProvider,
+    ILogger<AuthService> logger
+) : IAuthService
 {
     // 08-security-and-tenancy.md, T6
     public const int MaxFailedAttempts = 10;
@@ -16,10 +21,16 @@ public sealed class AuthService(AppDbContext db, TenantContext tenantContext,IPa
     // Verified when the email is unknown, so "unknown email" takes as long as "wrong password".
     private static readonly string DummyHash = new PasswordHasher().Hash(Guid.NewGuid().ToString());
 
-    public async Task<AuthenticatedUser?> LoginAsync(string email, string password, CancellationToken cancellationToken)
+    public async Task<AuthenticatedUser?> LoginAsync(
+        string email,
+        string password,
+        CancellationToken cancellationToken
+    )
     {
         // 1. Find the user across all tenants (the only cross-tenant read, via the SECURITY DEFINER function).
-        var row = await db.Database.SqlQuery<AuthUserRow>($"SELECT id, tenant_id FROM auth_find_user({email})").SingleOrDefaultAsync(cancellationToken);
+        var row = await db
+            .Database.SqlQuery<AuthUserRow>($"SELECT id, tenant_id FROM auth_find_user({email})")
+            .SingleOrDefaultAsync(cancellationToken);
 
         if (row is null)
         {
@@ -35,7 +46,11 @@ public sealed class AuthService(AppDbContext db, TenantContext tenantContext,IPa
 
         if (user.IsLockedOut(now))
         {
-            logger.LogWarning("Login refused: user {UserId} is locked out until {LockedoutUntil}", user.Id, user.LockoutUntil);
+            logger.LogWarning(
+                "Login refused: user {UserId} is locked out until {LockedoutUntil}",
+                user.Id,
+                user.LockoutUntil
+            );
             return null;
         }
 
@@ -52,17 +67,35 @@ public sealed class AuthService(AppDbContext db, TenantContext tenantContext,IPa
         await db.SaveChangesAsync(cancellationToken);
 
         var tenant = await db.Tenants.SingleAsync(cancellationToken);
-        return new AuthenticatedUser(user.Id, user.Email, user.DisplayName, user.Role.ToString(), tenant.Id, tenant.Name);
+        return new AuthenticatedUser(
+            user.Id,
+            user.Email,
+            user.DisplayName,
+            user.Role.ToString(),
+            tenant.Id,
+            tenant.Name
+        );
     }
 
-    public async Task<AuthenticatedUser?> GetUserAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<AuthenticatedUser?> GetUserAsync(
+        Guid userId,
+        CancellationToken cancellationToken
+    )
     {
         // Both queries are tenant-filtered: a user id from another tenant simply returns null.
         var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId, cancellationToken);
-        if (user is null) return null;
+        if (user is null)
+            return null;
 
         var tenant = await db.Tenants.SingleAsync(cancellationToken);
-        return new AuthenticatedUser(user.Id, user.Email, user.DisplayName, user.Role.ToString(), tenant.Id, tenant.Name);
+        return new AuthenticatedUser(
+            user.Id,
+            user.Email,
+            user.DisplayName,
+            user.Role.ToString(),
+            tenant.Id,
+            tenant.Name
+        );
     }
 
     private sealed record AuthUserRow(Guid Id, Guid TenantId);

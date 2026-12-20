@@ -1,6 +1,7 @@
 using System.Diagnostics;
 
 namespace TenantRag.Infrastructure.Observability;
+
 /// <summary>Our own trace sources. Span names and tags carry ids and counts, never document text (08 T9).</summary>
 public static class Telemetry
 {

@@ -4,9 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-
 using Microsoft.AspNetCore.Mvc;
-
 using TenantRag.Api.Documents;
 using TenantRag.Application.Documents;
 using TenantRag.Domain.Documents;

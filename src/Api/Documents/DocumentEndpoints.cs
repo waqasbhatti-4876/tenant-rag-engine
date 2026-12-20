@@ -1,5 +1,4 @@
 using System.Security.Claims;
-
 using TenantRag.Api.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Domain.Documents;
@@ -123,7 +122,7 @@ public static class DocumentEndpoints
                 "document_not_failed",
                 "Only failed documents can be retried."
             ),
-            var outcome => throw new InvalidOperationException($"Unknown retry outcome {outcome}")
+            var outcome => throw new InvalidOperationException($"Unknown retry outcome {outcome}"),
         };
     }
 

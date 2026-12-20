@@ -4,7 +4,11 @@ namespace TenantRag.Application.Ingestion;
 public interface IDocumentParser
 {
     /// <exception cref="DocumentRejectedException">The PDF can never be parsed: do not retry.</exception>
-    Task<ParsedDocument> ParseAsync(Stream pdf, string fileName, CancellationToken cancellationToken);
+    Task<ParsedDocument> ParseAsync(
+        Stream pdf,
+        string fileName,
+        CancellationToken cancellationToken
+    );
 }
 
 /// <summary>

@@ -2,7 +2,6 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-
 using TenantRag.Api.IntegrationTests;
 using TenantRag.Application.Documents;
 using TenantRag.Domain.Documents;
@@ -14,9 +13,11 @@ public sealed class DocumentRetryTests(ApiFactory api) : IClassFixture<ApiFactor
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(
+        JsonSerializerDefaults.Web
+    )
     {
-        Converters = { new JsonStringEnumConverter() }
+        Converters = { new JsonStringEnumConverter() },
     };
 
     private static void Fail(Document d)
@@ -75,7 +76,11 @@ public sealed class DocumentRetryTests(ApiFactory api) : IClassFixture<ApiFactor
         var aliceDocument = await api.SeedDocumentAsync(alice, Fail);
         var bobClient = await api.CreateClientForAsync(bob.Email);
 
-        var response = await bobClient.PostAsync($"/api/v1/documents/{aliceDocument.Id}/retry", null, Ct);
+        var response = await bobClient.PostAsync(
+            $"/api/v1/documents/{aliceDocument.Id}/retry",
+            null,
+            Ct
+        );
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.DoesNotContain(api.IngestionQueue.Jobs, j => j.DocumentId == aliceDocument.Id);

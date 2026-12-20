@@ -7,14 +7,29 @@ public class DocumentTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
 
-    private static Document NewDocument() => Document.Create(Guid.CreateVersion7(), Guid.CreateVersion7(), "visa-guide.pdf", "ABC123", 1024, Now);
+    private static Document NewDocument() =>
+        Document.Create(
+            Guid.CreateVersion7(),
+            Guid.CreateVersion7(),
+            "visa-guide.pdf",
+            "ABC123",
+            1024,
+            Now
+        );
 
     [Fact]
     public void Create_starts_as_uploaded_with_storage_key_under_the_tenant()
     {
         var tenantId = Guid.CreateVersion7();
 
-        var document = Document.Create(tenantId, Guid.CreateVersion7(), " visa-guide.pdf ", "ABC123", 1024, Now);
+        var document = Document.Create(
+            tenantId,
+            Guid.CreateVersion7(),
+            " visa-guide.pdf ",
+            "ABC123",
+            1024,
+            Now
+        );
 
         Assert.Equal(DocumentStatus.Uploaded, document.Status);
         Assert.Equal("visa-guide.pdf", document.FileName);
@@ -25,7 +40,9 @@ public class DocumentTests
     [Fact]
     public void Create_rejects_empty_tenant()
     {
-        Assert.Throws<ArgumentException>(() => Document.Create(Guid.Empty, Guid.CreateVersion7(), "a.pdf", "abc", 1024, Now));
+        Assert.Throws<ArgumentException>(() =>
+            Document.Create(Guid.Empty, Guid.CreateVersion7(), "a.pdf", "abc", 1024, Now)
+        );
     }
 
     [Fact]
@@ -103,5 +120,4 @@ public class DocumentTests
 
         Assert.Throws<ArgumentOutOfRangeException>(() => document.StartChunking(pageCount));
     }
-
 }

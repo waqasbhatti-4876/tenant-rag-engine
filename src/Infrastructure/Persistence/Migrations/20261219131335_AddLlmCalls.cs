@@ -1,5 +1,4 @@
 ﻿using System;
-
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -25,9 +24,17 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     output_tokens = table.Column<int>(type: "integer", nullable: false),
                     cache_readk_tokens = table.Column<int>(type: "integer", nullable: false),
                     cache_write_tokens = table.Column<int>(type: "integer", nullable: false),
-                    cost_usd = table.Column<decimal>(type: "numeric(18,10)", precision: 18, scale: 10, nullable: false),
+                    cost_usd = table.Column<decimal>(
+                        type: "numeric(18,10)",
+                        precision: 18,
+                        scale: 10,
+                        nullable: false
+                    ),
                     latency_ms = table.Column<int>(type: "integer", nullable: false),
-                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    created_at = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: false
+                    ),
                 },
                 constraints: table =>
                 {
@@ -37,28 +44,32 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         column: x => x.tenant_id,
                         principalTable: "tenants",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
-                });
+                        onDelete: ReferentialAction.Cascade
+                    );
+                }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "ix_llm_calls_tenant_id_created_at",
                 table: "llm_calls",
-                columns: new[] { "tenant_id", "created_at" });
+                columns: new[] { "tenant_id", "created_at" }
+            );
 
             // Costs are tenant data: same isolation policy as the other tables (AddRowLevelSecurity).
-            migrationBuilder.Sql("""
+            migrationBuilder.Sql(
+                """
                 ALTER TABLE llm_calls ENABLE ROW LEVEL SECURITY;
                 CREATE POLICY tenant_isolation ON llm_calls
                     USING (tenant_id = app_current_tenant_id())
                     WITH CHECK (tenant_id = app_current_tenant_id());
-                """);
+                """
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "llm_calls");
+            migrationBuilder.DropTable(name: "llm_calls");
         }
     }
 }

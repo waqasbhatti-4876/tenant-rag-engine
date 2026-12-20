@@ -1,9 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-
 using Npgsql;
-
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -31,14 +29,16 @@ public static class ObservabilityExtensions
             logging.IncludeScopes = true;
         });
 
-        var openTelemetry = builder.Services.AddOpenTelemetry()
+        var openTelemetry = builder
+            .Services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(serviceName))
             .WithTracing(tracer =>
             {
-                tracer.SetSampler(new ParentBasedSampler(new SkipStandaloneClientCallsSampler()))
-                .AddSource(Telemetry.IngestionSourceName)
-                .AddHttpClientInstrumentation() // parser and OpenAI calls (URLs only, no bodies or keys)
-                .AddNpgsql(); //SQL with parameter placeholders, never the values
+                tracer
+                    .SetSampler(new ParentBasedSampler(new SkipStandaloneClientCallsSampler()))
+                    .AddSource(Telemetry.IngestionSourceName)
+                    .AddHttpClientInstrumentation() // parser and OpenAI calls (URLs only, no bodies or keys)
+                    .AddNpgsql(); //SQL with parameter placeholders, never the values
                 tracing?.Invoke(tracer);
             })
             .WithMetrics(meter =>

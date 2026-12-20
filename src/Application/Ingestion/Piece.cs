@@ -6,4 +6,11 @@ namespace TenantRag.Application.Ingestion;
 /// <param name="ElementIndex">Which parsed element it came from.</param>
 /// <param name="Text">The text on its own (table pieces start with the header row).</param>
 /// <param name="FollowUpText">The text when it directly follows another piece of the same element (no repeated header).</param>
-internal sealed record Piece(int ElementIndex, bool IsTable, string Text, string FollowUpText, int Tokens, BoundingBox Box);
+internal sealed record Piece(
+    int ElementIndex,
+    bool IsTable,
+    string Text,
+    string FollowUpText,
+    int Tokens,
+    BoundingBox Box
+);

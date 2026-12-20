@@ -1,13 +1,10 @@
 using System.Text.Json.Serialization;
-
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
-
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
-
 using TenantRag.Api.Auth;
 using TenantRag.Api.Documents;
 using TenantRag.Api.Health;
@@ -27,27 +24,36 @@ var appConnectionString = builder.Configuration.GetConnectionString("App")
 
 builder.AddObservability(
     "tenantrag-api",
-    tracing => tracing.AddAspNetCoreInstrumentation(options =>
-    // Health probes every few seconds would bury the real requests.
-    options.Filter = context => !context.Request.Path.StartsWithSegments("/health")),
+    tracing =>
+        tracing.AddAspNetCoreInstrumentation(options =>
+            // Health probes every few seconds would bury the real requests.
+            options.Filter = context => !context.Request.Path.StartsWithSegments("/health")
+        ),
     metrics => metrics.AddAspNetCoreInstrumentation()
 );
 builder.Services.AddInfrastructure(appConnectionString);
 builder.Services.AddDocumentStorage(builder.Configuration);
 builder.Services.AddIngestionQueue(appConnectionString);
+
 // Live document status: Postgres NOTIFY (from Api or Worker) → listener → SignalR → browsers of that tenant.
-builder.Services.AddSignalR()
-    .AddJsonProtocol(options => options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder
+    .Services.AddSignalR()
+    .AddJsonProtocol(options =>
+        options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter())
+    );
 builder.Services.AddSingleton<IDocumentStatusBroadcaster, SignalRDocumentStatusBroadcaster>();
 builder.Services.AddDocumentStatusListener(appConnectionString);
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
-builder.Services.AddHealthChecks()
+builder
+    .Services.AddHealthChecks()
     .AddDbContextCheck<AppDbContext>("postgres", tags: ["ready"])
     .AddCheck<StorageHealthCheck>("storage", tags: ["ready"]);
 
 // Enums as text in JSON ("Ready", not 4), matching 05-api-contracts.md.
-builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter())
+);
 
 // Auth: JWT bearer tokens, validated on every request.
 builder
@@ -89,7 +95,7 @@ builder
                 }
 
                 return Task.CompletedTask;
-            }
+            },
         };
     });
 
@@ -116,11 +122,13 @@ if (app.Environment.IsDevelopment())
 }
 
 // Liveness: the process answers. Readiness: its dependencies answer too
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false })
+    .AllowAnonymous();
 app.MapHealthChecks(
-    "/health/ready",
-    new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }
-).AllowAnonymous();
+        "/health/ready",
+        new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }
+    )
+    .AllowAnonymous();
 
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();

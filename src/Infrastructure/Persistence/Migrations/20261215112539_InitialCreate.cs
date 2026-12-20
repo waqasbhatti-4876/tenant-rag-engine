@@ -13,8 +13,7 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AlterDatabase()
-                .Annotation("Npgsql:PostgresExtension:vector", ",,");
+            migrationBuilder.AlterDatabase().Annotation("Npgsql:PostgresExtension:vector", ",,");
 
             migrationBuilder.CreateTable(
                 name: "tenants",
@@ -23,13 +22,22 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     id = table.Column<Guid>(type: "uuid", nullable: false),
                     name = table.Column<string>(type: "text", nullable: false),
                     slug = table.Column<string>(type: "text", nullable: false),
-                    monthly_budget_usd = table.Column<decimal>(type: "numeric(10,2)", precision: 10, scale: 2, nullable: false),
-                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    monthly_budget_usd = table.Column<decimal>(
+                        type: "numeric(10,2)",
+                        precision: 10,
+                        scale: 2,
+                        nullable: false
+                    ),
+                    created_at = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: false
+                    ),
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("pk_tenants", x => x.id);
-                });
+                }
+            );
 
             migrationBuilder.CreateTable(
                 name: "users",
@@ -42,8 +50,14 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     display_name = table.Column<string>(type: "text", nullable: false),
                     role = table.Column<string>(type: "text", nullable: false),
                     failed_login_count = table.Column<int>(type: "integer", nullable: false),
-                    lockout_until = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
-                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                    lockout_until = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: true
+                    ),
+                    created_at = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: false
+                    ),
                 },
                 constraints: table =>
                 {
@@ -53,8 +67,10 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         column: x => x.tenant_id,
                         principalTable: "tenants",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
-                });
+                        onDelete: ReferentialAction.Cascade
+                    );
+                }
+            );
 
             migrationBuilder.CreateTable(
                 name: "documents",
@@ -71,8 +87,14 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     status = table.Column<string>(type: "text", nullable: false),
                     error = table.Column<string>(type: "text", nullable: true),
                     attempts = table.Column<int>(type: "integer", nullable: false),
-                    created_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    ready_at = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+                    created_at = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: false
+                    ),
+                    ready_at = table.Column<DateTimeOffset>(
+                        type: "timestamp with time zone",
+                        nullable: true
+                    ),
                 },
                 constraints: table =>
                 {
@@ -82,14 +104,17 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         column: x => x.tenant_id,
                         principalTable: "tenants",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Cascade
+                    );
                     table.ForeignKey(
                         name: "fk_documents_users_uploaded_by",
                         column: x => x.uploaded_by,
                         principalTable: "users",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.Restrict);
-                });
+                        onDelete: ReferentialAction.Restrict
+                    );
+                }
+            );
 
             migrationBuilder.CreateTable(
                 name: "chunks",
@@ -109,7 +134,12 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     bboxes = table.Column<string>(type: "jsonb", nullable: false),
                     embedding = table.Column<Vector>(type: "vector(1536)", nullable: true),
                     embedding_model = table.Column<string>(type: "text", nullable: true),
-                    content_tsv = table.Column<NpgsqlTsVector>(type: "tsvector", nullable: true, computedColumnSql: "to_tsvector('english', content)", stored: true)
+                    content_tsv = table.Column<NpgsqlTsVector>(
+                        type: "tsvector",
+                        nullable: true,
+                        computedColumnSql: "to_tsvector('english', content)",
+                        stored: true
+                    ),
                 },
                 constraints: table =>
                 {
@@ -119,91 +149,95 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         column: x => x.parent_id,
                         principalTable: "chunks",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ReferentialAction.Cascade
+                    );
                     table.ForeignKey(
                         name: "fk_chunks_documents_document_id",
                         column: x => x.document_id,
                         principalTable: "documents",
                         principalColumn: "id",
-                        onDelete: ReferentialAction.Cascade);
-                });
+                        onDelete: ReferentialAction.Cascade
+                    );
+                }
+            );
 
-            migrationBuilder.CreateIndex(
-                name: "ix_chunks_content_tsv",
-                table: "chunks",
-                column: "content_tsv")
+            migrationBuilder
+                .CreateIndex(name: "ix_chunks_content_tsv", table: "chunks", column: "content_tsv")
                 .Annotation("Npgsql:IndexMethod", "gin");
 
             migrationBuilder.CreateIndex(
                 name: "ix_chunks_document_id",
                 table: "chunks",
-                column: "document_id");
+                column: "document_id"
+            );
 
-            migrationBuilder.CreateIndex(
-                name: "ix_chunks_embedding",
-                table: "chunks",
-                column: "embedding")
+            migrationBuilder
+                .CreateIndex(name: "ix_chunks_embedding", table: "chunks", column: "embedding")
                 .Annotation("Npgsql:IndexMethod", "hnsw")
                 .Annotation("Npgsql:IndexOperators", new[] { "vector_cosine_ops" });
 
             migrationBuilder.CreateIndex(
                 name: "ix_chunks_parent_id",
                 table: "chunks",
-                column: "parent_id");
+                column: "parent_id"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "ix_chunks_tenant_id",
                 table: "chunks",
-                column: "tenant_id");
+                column: "tenant_id"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "ix_documents_tenant_id_sha256",
                 table: "documents",
                 columns: new[] { "tenant_id", "sha256" },
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "ix_documents_tenant_id_status",
                 table: "documents",
-                columns: new[] { "tenant_id", "status" });
+                columns: new[] { "tenant_id", "status" }
+            );
 
             migrationBuilder.CreateIndex(
                 name: "ix_documents_uploaded_by",
                 table: "documents",
-                column: "uploaded_by");
+                column: "uploaded_by"
+            );
 
             migrationBuilder.CreateIndex(
                 name: "ix_tenants_slug",
                 table: "tenants",
                 column: "slug",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "ix_users_email",
                 table: "users",
                 column: "email",
-                unique: true);
+                unique: true
+            );
 
             migrationBuilder.CreateIndex(
                 name: "ix_users_tenant_id",
                 table: "users",
-                column: "tenant_id");
+                column: "tenant_id"
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "chunks");
+            migrationBuilder.DropTable(name: "chunks");
 
-            migrationBuilder.DropTable(
-                name: "documents");
+            migrationBuilder.DropTable(name: "documents");
 
-            migrationBuilder.DropTable(
-                name: "users");
+            migrationBuilder.DropTable(name: "users");
 
-            migrationBuilder.DropTable(
-                name: "tenants");
+            migrationBuilder.DropTable(name: "tenants");
         }
     }
 }

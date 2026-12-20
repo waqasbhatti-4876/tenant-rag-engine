@@ -7,5 +7,5 @@ public enum DocumentStatus
     Chunking,
     Embedding,
     Ready,
-    Failed
+    Failed,
 }

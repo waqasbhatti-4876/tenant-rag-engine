@@ -8,5 +8,9 @@ public static class Policies
     /// <summary>Delete, retry, usage: tenant admins (and the platform admin, in their own tenant).</summary>
     public const string TenantAdmin = nameof(TenantAdmin);
 
-    public static readonly string[] TenantAdminRoles = [nameof(UserRole.TenantAdmin), nameof(UserRole.PlatformAdmin)];
+    public static readonly string[] TenantAdminRoles =
+    [
+        nameof(UserRole.TenantAdmin),
+        nameof(UserRole.PlatformAdmin),
+    ];
 }

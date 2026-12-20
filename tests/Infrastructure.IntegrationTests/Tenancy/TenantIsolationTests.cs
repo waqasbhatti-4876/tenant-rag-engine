@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-
 using Npgsql;
-
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Users;
@@ -11,9 +9,19 @@ using TenantRag.Infrastructure.Persistence;
 
 namespace TenantRag.Infrastructure.IntegrationTests.Tenancy;
 
-public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<PostgresFixture>, IAsyncLifetime
+public sealed class TenantIsolationTests(PostgresFixture db)
+    : IClassFixture<PostgresFixture>,
+        IAsyncLifetime
 {
-    private static readonly DateTimeOffset Now = new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = new DateTimeOffset(
+        2026,
+        1,
+        1,
+        12,
+        0,
+        0,
+        TimeSpan.Zero
+    );
 
     private Tenant _acme = null!;
     private Tenant _globex = null!;
@@ -27,10 +35,31 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
     {
         _acme = Tenant.Create("Acme", $"acme-{Guid.CreateVersion7():N}", 10m, Now);
         _globex = Tenant.Create("Globex", $"globex-{Guid.CreateVersion7():N}", 10m, Now);
-        var alice = User.Create(_acme.Id, $"alice-{Guid.CreateVersion7():N}@globex.test", "hash", "Alice", UserRole.TenantUser, Now);
-        var bob = User.Create(_globex.Id, $"bob-{Guid.CreateVersion7():N}@globex.test", "hash", "Bob", UserRole.TenantUser, Now);
+        var alice = User.Create(
+            _acme.Id,
+            $"alice-{Guid.CreateVersion7():N}@globex.test",
+            "hash",
+            "Alice",
+            UserRole.TenantUser,
+            Now
+        );
+        var bob = User.Create(
+            _globex.Id,
+            $"bob-{Guid.CreateVersion7():N}@globex.test",
+            "hash",
+            "Bob",
+            UserRole.TenantUser,
+            Now
+        );
         _acmeDocument = Document.Create(_acme.Id, alice.Id, "acme-policy.pdf", "aaa", 100, Now);
-        _globexDocument = Document.Create(_globex.Id, bob.Id, "globex-secrets.pdf", "bbb", 100, Now);
+        _globexDocument = Document.Create(
+            _globex.Id,
+            bob.Id,
+            "globex-secrets.pdf",
+            "bbb",
+            100,
+            Now
+        );
 
         await using var migrator = db.CreateMigrationContext();
         migrator.AddRange(_acme, _globex, alice, bob, _acmeDocument, _globexDocument);
@@ -68,8 +97,8 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         // Simulates a developer mistake: the app-level filter is bypassed.
-        var documents = await context.Documents
-            .IgnoreQueryFilters([AppDbContext.TenantFilter])
+        var documents = await context
+            .Documents.IgnoreQueryFilters([AppDbContext.TenantFilter])
             .Where(d => d.Id == _globexDocument.Id)
             .ToListAsync(Ct);
 
@@ -82,8 +111,8 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
         await using var scope = db.CreateScope(_acme.Id);
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var fileNames = await context.Database
-            .SqlQuery<string>($"SELECT file_name AS \"Value\" FROM documents")
+        var fileNames = await context
+            .Database.SqlQuery<string>($"SELECT file_name AS \"Value\" FROM documents")
             .ToListAsync(Ct);
 
         Assert.Equal(["acme-policy.pdf"], fileNames);
@@ -96,7 +125,9 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
         var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         // Acme's session tries to save a document that belongs to Globex.
-        context.Documents.Add(Document.Create(_globex.Id, Guid.CreateVersion7(), "planted.pdf", "ccc", 100, Now));
+        context.Documents.Add(
+            Document.Create(_globex.Id, Guid.CreateVersion7(), "planted.pdf", "ccc", 100, Now)
+        );
 
         var error = await Assert.ThrowsAsync<DbUpdateException>(() => context.SaveChangesAsync(Ct));
         var postgresError = Assert.IsType<PostgresException>(error.InnerException);
@@ -116,8 +147,8 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
         await using var anonymousScope = db.CreateScope(tenantId: null);
         var context = anonymousScope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var fileNames = await context.Database
-            .SqlQuery<string>($"SELECT file_name AS \"Value\" FROM documents")
+        var fileNames = await context
+            .Database.SqlQuery<string>($"SELECT file_name AS \"Value\" FROM documents")
             .ToListAsync(Ct);
 
         Assert.Empty(fileNames);
@@ -129,16 +160,18 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
         //Catches a new table (like llm_calls) whose migration forgot the RLS policy.
         await using var migrator = db.CreateMigrationContext();
 
-        var unprotected = await migrator.Database
-           .SqlQuery<string>($"""
+        var unprotected = await migrator
+            .Database.SqlQuery<string>(
+                $"""
                 SELECT c.relname AS "Value"
                 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = 'public'
                 JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped
                 WHERE c.relkind = 'r'
                   AND NOT (c.relrowsecurity AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = c.oid))
-                """)
-           .ToListAsync(Ct);
+                """
+            )
+            .ToListAsync(Ct);
 
         Assert.Empty(unprotected);
     }
@@ -156,7 +189,9 @@ public sealed class TenantIsolationTests(PostgresFixture db) : IClassFixture<Pos
         await connection.OpenAsync(Ct);
         await using var command = new NpgsqlCommand(sql, connection);
 
-        var error = await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync(Ct));
+        var error = await Assert.ThrowsAsync<PostgresException>(() =>
+            command.ExecuteNonQueryAsync(Ct)
+        );
 
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
     }

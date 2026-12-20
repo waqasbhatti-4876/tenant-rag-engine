@@ -13,7 +13,7 @@ public sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<App
         // `database update` needs the real migrator connection from this environment variable.
         var connectionString = Environment.GetEnvironmentVariable("TENANTRAG_MIGRATOR_CONNECTION")
             ?? "Host=localhost;Database=tenantrag;Username=migrator";
-        
+
         var options = new DbContextOptionsBuilder<AppDbContext>();
         AppDbContextOptions.Configure(options, connectionString);
         return new AppDbContext(options.Options, new TenantContext());

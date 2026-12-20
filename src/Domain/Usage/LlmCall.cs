@@ -37,7 +37,8 @@ public sealed class LlmCall : Entity, ITenantOwned
         int cacheWriteTokens = 0
     )
     {
-        if (tenantId == Guid.Empty) throw new ArgumentException("Tenant is required.", nameof(tenantId));
+        if (tenantId == Guid.Empty)
+            throw new ArgumentException("Tenant is required.", nameof(tenantId));
         ArgumentException.ThrowIfNullOrWhiteSpace(model);
         ArgumentOutOfRangeException.ThrowIfNegative(inputTokens);
         ArgumentOutOfRangeException.ThrowIfNegative(outputTokens);
@@ -58,7 +59,7 @@ public sealed class LlmCall : Entity, ITenantOwned
             CacheWriteTokens = cacheWriteTokens,
             CostUsd = costUsd,
             LatencyMs = latencyMs,
-            CreatedAt = now
+            CreatedAt = now,
         };
     }
 }
