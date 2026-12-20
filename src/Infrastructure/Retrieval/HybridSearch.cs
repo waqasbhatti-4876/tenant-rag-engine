@@ -1,9 +1,17 @@
 using Microsoft.EntityFrameworkCore;
+
 using Pgvector;
+
 using TenantRag.Application.Retrieval;
 using TenantRag.Application.Tenancy;
 using TenantRag.Infrastructure.Persistence;
 
+namespace TenantRag.Infrastructure.Retrieval;
+
+/// <summary>
+/// The one place that runs the hybrid search SQL (04 §3). Keeps the ADR-004 safeguards together:
+/// iterative index scan, explicit tenant filter, re-sort after the scan.
+/// </summary>
 public sealed class HybridSearch(AppDbContext db, ITenantContext tenantContext) : IHybridSearch
 {
     /// <summary>How many rows each search (vector, full-text) passes to the fusion.</summary>

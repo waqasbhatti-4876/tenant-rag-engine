@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Users;
@@ -16,7 +17,7 @@ public sealed class TenantsOfDifferentSizesFixture : IAsyncLifetime
 
     public PostgresFixture Db { get; } = new();
 
-    public Dictionary<String, Tenant> Tenants { get; } = [];
+    public Dictionary<string, Tenant> Tenants { get; } = [];
 
     public ValueTask DisposeAsync()
     {

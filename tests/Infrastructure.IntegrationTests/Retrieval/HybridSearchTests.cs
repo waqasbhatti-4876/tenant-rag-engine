@@ -1,10 +1,12 @@
 using Microsoft.Extensions.DependencyInjection;
+
 using TenantRag.Application.Retrieval;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.IntegrationTests.Fixtures;
+using TenantRag.Infrastructure.Retrieval;
 
 namespace TenantRag.Infrastructure.IntegrationTests.Retrieval;
 
@@ -247,7 +249,7 @@ public sealed class HybridSearchTests(PostgresFixture db)
     }
 
     private async Task<IReadOnlyList<SearchHit>> SearchAsAcme(
-        String question,
+        string question,
         float[] vector,
         int limit = 100
     )

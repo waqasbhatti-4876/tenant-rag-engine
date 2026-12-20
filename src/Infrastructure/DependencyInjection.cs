@@ -1,10 +1,13 @@
 using Amazon.Runtime;
 using Amazon.S3;
+
 using Hangfire;
 using Hangfire.PostgreSql;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+
 using TenantRag.Application.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
@@ -15,6 +18,7 @@ using TenantRag.Infrastructure.Documents;
 using TenantRag.Infrastructure.Ingestion;
 using TenantRag.Infrastructure.Persistence;
 using TenantRag.Infrastructure.Persistence.Interceptors;
+using TenantRag.Infrastructure.Retrieval;
 using TenantRag.Infrastructure.Storage;
 
 namespace TenantRag.Infrastructure;
