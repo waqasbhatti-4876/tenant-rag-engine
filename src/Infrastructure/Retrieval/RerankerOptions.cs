@@ -11,7 +11,7 @@ public sealed class RerankerOptions
     /// A user is waiting for the answer (04 §8 budgets 700 ms for reranking). After this,
     /// the question goes on without reranking instead of failing.
     /// </summary>
-    public int TimeOutSeconds { get; set; }
+    public int TimeoutSeconds { get; set; } = 3;
 }
 
 public enum RerankerMode

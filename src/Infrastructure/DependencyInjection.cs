@@ -232,7 +232,7 @@ public static class DependencyInjection
         services.AddHttpClient<LocalCrossEncoderReranker>(http =>
         {
             http.BaseAddress = parseUrl;
-            http.Timeout = TimeSpan.FromSeconds(options.TimeOutSeconds);
+            http.Timeout = TimeSpan.FromSeconds(options.TimeoutSeconds);
         });
         services.AddScoped<IReranker>(sp => new FallbackReranker(
             sp.GetRequiredService<LocalCrossEncoderReranker>(),
