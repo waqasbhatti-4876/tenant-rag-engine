@@ -6,6 +6,7 @@ using Hangfire.PostgreSql;
 
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 using TenantRag.Application.Auth;
@@ -202,6 +203,42 @@ public static class DependencyInjection
         services.AddSingleton<ITokenCounter, OpenAiTokenCounter>();
         services.AddSingleton<DocumentChunker>();
         services.AddScoped<IngestDocumentJob>();
+        return services;
+    }
+
+    /// <summary>
+    /// Api only: the reranker for the question path (ADR-003). Reranker:Mode chooses the
+    /// implementation; the cross-encoder falls back to hybrid search's order if the parser is down.
+    /// </summary>
+    public static IServiceCollection AddReranker(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
+    {
+        var options = configuration.GetSection(RerankerOptions.SectionName)
+            .Get<RerankerOptions>() ?? new RerankerOptions();
+
+        if (options.Mode == RerankerMode.None)
+        {
+            services.AddSingleton<IReranker, NoOpReranker>();
+            return services;
+        }
+
+        var parseUrl = configuration.GetSection(ParserOptions.SectionName)
+            .Get<ParserOptions>()?.BaseUrl
+            ?? throw new InvalidOperationException("Parser:BaseUrl is required for the reranker (or set Reranker:Mode to None).");
+
+        // No retries: a user is waiting, and the fallback is better than waiting longer.
+        services.AddHttpClient<LocalCrossEncoderReranker>(http =>
+        {
+            http.BaseAddress = parseUrl;
+            http.Timeout = TimeSpan.FromSeconds(options.TimeOutSeconds);
+        });
+        services.AddScoped<IReranker>(sp => new FallbackReranker(
+            sp.GetRequiredService<LocalCrossEncoderReranker>(),
+            sp.GetRequiredService<ILogger<FallbackReranker>>()
+        ));
+
         return services;
     }
 }

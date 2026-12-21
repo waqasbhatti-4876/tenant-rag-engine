@@ -1,6 +1,6 @@
-from typing import Literal
+from typing import Literal, Annotated
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
 
@@ -38,3 +38,11 @@ class ParseResult(ApiModel):
     page_count: int
     pages: list[Page]
     elements: list[Element]
+
+class RerankRequest(ApiModel):
+    query: str = Field(min_length=1, max_length=2_000)
+    # Hybrid search sends 30; the cap keeps one request from tying up the CPU.
+    passages: list[Annotated[str, Field(max_length=20_000)]] = Field(min_length=1, max_length=64)
+
+class RerankResult(ApiModel):
+    scores: list[float] #same order as the passage

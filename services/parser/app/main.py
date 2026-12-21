@@ -5,8 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, UploadFile
 from fastapi.responses import JSONResponse
 
-from app.models import ParseResult
+from app.models import ParseResult, RerankRequest, RerankResult
 from app.parsing import PdfParser, TooManyPageserror, UnreadablePdferror
+from app.reranking import Reranker
 
 # same limit as the .NET upload endpoint
 MAX_SIZE_BYTES = 50 * 1024 * 1024
@@ -20,7 +21,8 @@ async def lifespan(app: FastAPI):
     parser = PdfParser()
     parser.warm_up()
     app.state.parser = parser
-    logger.info("Parser ready")
+    app.state.reranker = Reranker()
+    logger.info("Parser ready (reranker: %s)", app.state.reranker.model_name)
     yield
 
 app = FastAPI(title="TenantRag Parser", lifespan=lifespan)
@@ -65,3 +67,18 @@ def parse(file: UploadFile):
     )
 
     return result
+
+# Also a plain "def": the model runs on the CPU. It is not behind the parse lock, so a question
+# never waits for a long PDF to finish (they only share the CPU cores).
+@app.post("/rerank", response_model=RerankResult)
+def rerank(request: RerankRequest):
+    started = time.perf_counter()
+    scores = app.state.reranker.score(request.query, request.passages)
+
+    # Counts and timing only: the query and passages are tenant data and never logged (ADR-003).
+    logger.info(
+        "Reranked %d passages in %.0f ms",
+        len(request.passages),
+        (time.perf_counter() - started) * 1000
+    )
+    return RerankResult(scores=scores)

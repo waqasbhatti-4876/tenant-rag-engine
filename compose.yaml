@@ -49,6 +49,8 @@ services:
     profiles: ["infra"]
     environment:
       DOCLING_NUM_THREADS: "4" # same as the 4-vCPU server (09-deployment.md)
+      # PyTorch (reranker) would start one thread per host core and fight over the 4 CPUs: 1.8 s instead of 0.66 s
+      OMP_NUM_THREADS: "4"
     ports:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
