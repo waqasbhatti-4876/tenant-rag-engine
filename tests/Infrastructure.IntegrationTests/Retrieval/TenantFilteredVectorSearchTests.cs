@@ -1,10 +1,7 @@
 using System.Diagnostics;
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-
 using Pgvector;
-
 using TenantRag.Application.Retrieval;
 using TenantRag.Domain.Tenants;
 using TenantRag.Infrastructure.IntegrationTests.Fixtures;

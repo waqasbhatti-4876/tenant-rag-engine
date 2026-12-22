@@ -2,7 +2,6 @@ using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
-
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -10,9 +9,7 @@ using Microsoft.AspNetCore.SignalR.Client;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-
 using OpenTelemetry.Trace;
-
 using TenantRag.Api.Auth;
 using TenantRag.Api.IntegrationTests.Fakes;
 using TenantRag.Api.Realtime;
@@ -52,6 +49,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
         builder.UseSetting("S3:Bucket", "test-bucket");
         builder.UseSetting("Parser:BaseUrl", "http://parser.test"); // never called: no test reaches the reranker over HTTP
+        builder.UseSetting("Anthropic:ApiKey", "test-key"); // never called: no test asks Claude
 
         builder.ConfigureTestServices(services =>
         {

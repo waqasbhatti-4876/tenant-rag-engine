@@ -1,22 +1,23 @@
 using Amazon.Runtime;
 using Amazon.S3;
-
+using Anthropic;
 using Hangfire;
 using Hangfire.PostgreSql;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
 using TenantRag.Application.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
+using TenantRag.Application.Llm;
+using TenantRag.Application.Questions;
 using TenantRag.Application.Retrieval;
 using TenantRag.Application.Tenancy;
 using TenantRag.Infrastructure.Auth;
 using TenantRag.Infrastructure.Documents;
 using TenantRag.Infrastructure.Ingestion;
+using TenantRag.Infrastructure.Llm;
 using TenantRag.Infrastructure.Persistence;
 using TenantRag.Infrastructure.Persistence.Interceptors;
 using TenantRag.Infrastructure.Retrieval;
@@ -215,8 +216,8 @@ public static class DependencyInjection
         IConfiguration configuration
     )
     {
-        var options = configuration.GetSection(RerankerOptions.SectionName)
-            .Get<RerankerOptions>() ?? new RerankerOptions();
+        var options = configuration.GetSection(RerankerOptions.SectionName).Get<RerankerOptions>()
+            ?? new RerankerOptions();
 
         if (options.Mode == RerankerMode.None)
         {
@@ -224,9 +225,13 @@ public static class DependencyInjection
             return services;
         }
 
-        var parseUrl = configuration.GetSection(ParserOptions.SectionName)
-            .Get<ParserOptions>()?.BaseUrl
-            ?? throw new InvalidOperationException("Parser:BaseUrl is required for the reranker (or set Reranker:Mode to None).");
+        var parseUrl = configuration
+            .GetSection(ParserOptions.SectionName)
+            .Get<ParserOptions>()
+            ?.BaseUrl
+            ?? throw new InvalidOperationException(
+                "Parser:BaseUrl is required for the reranker (or set Reranker:Mode to None)."
+            );
 
         // No retries: a user is waiting, and the fallback is better than waiting longer.
         services.AddHttpClient<LocalCrossEncoderReranker>(http =>
@@ -239,6 +244,39 @@ public static class DependencyInjection
             sp.GetRequiredService<ILogger<FallbackReranker>>()
         ));
 
+        return services;
+    }
+
+    /// <summary>
+    /// Api only: Claude and the question planner. Fails at startup without a key,
+    /// or when the configured model has no price (its cost would be unknown, 07 §6).
+    /// </summary>
+    public static IServiceCollection AddQuestionPlanning(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
+    {
+        services.Configure<PricingOptions>(configuration.GetSection(PricingOptions.SectionName));
+        services
+            .AddOptions<AnthropicOptions>()
+            .Bind(configuration.GetSection(AnthropicOptions.SectionName))
+            .Validate(
+                o => !string.IsNullOrWhiteSpace((o.ApiKey)),
+                "Anthropic:ApiKey is required (user-secrets)."
+            )
+            .Validate<IOptions<PricingOptions>>(
+                (o, prices) => prices.Value.Models.ContainsKey(o.FastModel),
+                "Anthropic:FastModel needs a price in Pricing:Models."
+            )
+            .ValidateOnStart();
+
+        services.AddSingleton(sp => new AnthropicClient
+        {
+            ApiKey = sp.GetRequiredService<IOptions<AnthropicOptions>>().Value.ApiKey,
+            MaxRetries = 1, // a user i waiting; planner's own deadline is 5 s
+        });
+        services.AddSingleton<ILlmClient, ClaudeClient>();
+        services.AddSingleton<QuestionPlanner>();
         return services;
     }
 }

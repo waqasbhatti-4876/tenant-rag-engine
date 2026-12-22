@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Users;

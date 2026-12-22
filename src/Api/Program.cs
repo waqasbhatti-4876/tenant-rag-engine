@@ -1,13 +1,10 @@
 using System.Text.Json.Serialization;
-
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
-
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
-
 using TenantRag.Api.Auth;
 using TenantRag.Api.Documents;
 using TenantRag.Api.Health;
@@ -38,6 +35,7 @@ builder.Services.AddInfrastructure(appConnectionString);
 builder.Services.AddDocumentStorage(builder.Configuration);
 builder.Services.AddIngestionQueue(appConnectionString);
 builder.Services.AddReranker(builder.Configuration);
+builder.Services.AddQuestionPlanning(builder.Configuration);
 
 // Live document status: Postgres NOTIFY (from Api or Worker) → listener → SignalR → browsers of that tenant.
 builder

@@ -1,9 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-
 using Microsoft.Extensions.Logging.Abstractions;
-
 using TenantRag.Application.Retrieval;
 using TenantRag.Infrastructure.Retrieval;
 
@@ -107,7 +105,9 @@ public sealed class RerankerTests
     [Fact]
     public async Task Stops_when_the_user_cancels_instead_of_falling_back()
     {
-        var reranker = Fallback(new StubHandler(HttpStatusCode.OK, "{}", delay: TimeSpan.FromSeconds(5)));
+        var reranker = Fallback(
+            new StubHandler(HttpStatusCode.OK, "{}", delay: TimeSpan.FromSeconds(5))
+        );
         using var stop = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
@@ -116,22 +116,26 @@ public sealed class RerankerTests
     }
 
     private static FallbackReranker Fallback(StubHandler handler, TimeSpan? timeout = null) =>
-    new(
-        new LocalCrossEncoderReranker(
-            new HttpClient(handler)
-            {
-                BaseAddress = new Uri("http://parser.test"),
-                Timeout = timeout ?? TimeSpan.FromSeconds(30),
-            }
-        ),
-        NullLogger<FallbackReranker>.Instance
-    );
+        new(
+            new LocalCrossEncoderReranker(
+                new HttpClient(handler)
+                {
+                    BaseAddress = new Uri("http://parser.test"),
+                    Timeout = timeout ?? TimeSpan.FromSeconds(30),
+                }
+            ),
+            NullLogger<FallbackReranker>.Instance
+        );
 
     private sealed class FixedScores(params double[] scores) : IReranker
     {
         public int Calls { get; private set; }
 
-        public Task<IReadOnlyList<double>> ScoreAsync(string query, IReadOnlyList<string> passages, CancellationToken cancellationToken)
+        public Task<IReadOnlyList<double>> ScoreAsync(
+            string query,
+            IReadOnlyList<string> passages,
+            CancellationToken cancellationToken
+        )
         {
             Calls++;
             return Task.FromResult<IReadOnlyList<double>>(scores);
@@ -139,12 +143,16 @@ public sealed class RerankerTests
     }
 
     /// <summary>Answers every request with one canned JSON response, optionally after a delay.</summary>
-    private sealed class StubHandler(HttpStatusCode status, string body, TimeSpan? delay = null) : HttpMessageHandler
+    private sealed class StubHandler(HttpStatusCode status, string body, TimeSpan? delay = null)
+        : HttpMessageHandler
     {
         public HttpRequestMessage? Request { get; private set; }
         public string Body { get; private set; } = "";
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken
+        )
         {
             Request = request;
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
@@ -153,9 +161,8 @@ public sealed class RerankerTests
 
             return new HttpResponseMessage(status)
             {
-                Content = new StringContent(body, Encoding.UTF8, "application/json")
+                Content = new StringContent(body, Encoding.UTF8, "application/json"),
             };
         }
-
     }
 }

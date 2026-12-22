@@ -1,7 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-
 using Pgvector;
-
 using TenantRag.Application.Retrieval;
 using TenantRag.Application.Tenancy;
 using TenantRag.Infrastructure.Persistence;

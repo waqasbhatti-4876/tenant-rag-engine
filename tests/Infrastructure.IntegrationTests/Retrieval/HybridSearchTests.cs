@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-
 using TenantRag.Application.Retrieval;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Documents;

@@ -20,5 +20,5 @@ public enum RerankerMode
     CrossEncoder,
 
     /// <summary>No reranking.</summary>
-    None
+    None,
 }
