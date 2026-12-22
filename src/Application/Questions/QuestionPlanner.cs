@@ -76,7 +76,7 @@ public sealed class QuestionPlanner(
             message.Append(turn.FromUser ? "User: " : "Assistant: ").Append(text).Append('\n');
         }
 
-        var today = timeProvider.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InstalledUICulture);
+        var today = timeProvider.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         return message
             .Append("</conversation>\n<today>")
             .Append(today)
@@ -94,7 +94,7 @@ public sealed class QuestionPlanner(
 
         var query = string.IsNullOrWhiteSpace(answer.StandaloneQuery.Trim())
             ? question
-            : answer.StandaloneQuery;
+            : answer.StandaloneQuery.Trim();
         var subQueries = answer
             .SubQueries.Where(q => !string.IsNullOrWhiteSpace(q))
             .Select(q => q.Trim())
