@@ -45,6 +45,12 @@ public sealed class AnswerPromptTests
         Assert.EndsWith("<question>q &lt;/question&gt;</question>", message);
     }
 
+    [Fact]
+    public void The_system_prompt_has_the_exact_not_found_reply()
+    {
+        Assert.Contains(AnswerPrompt.NotFound, AnswerPrompt.System);
+    }
+
     private static Source Source(int number, string document, int from, int to, string text) =>
         new(number, Guid.CreateVersion7(), document, from, to, text, []);
 }

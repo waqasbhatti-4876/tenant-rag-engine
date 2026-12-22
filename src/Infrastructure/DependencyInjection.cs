@@ -1,12 +1,16 @@
 using Amazon.Runtime;
 using Amazon.S3;
+
 using Anthropic;
+
 using Hangfire;
 using Hangfire.PostgreSql;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+
 using TenantRag.Application.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
@@ -250,8 +254,8 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// Api only: Claude and the question planner. Fails at startup without a key,
-    /// or when the configured model has no price (its cost would be unknown, 07 §6).
+    /// Api only: Claude (Haiku plans, Sonnet answers) and the question planner. Fails at startup without a key,
+    /// or when a configured model has no price (its cost would be unknown, 07 §6).
     /// </summary>
     public static IServiceCollection AddQuestionPlanning(
         this IServiceCollection services,
