@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Text;
+
 using Microsoft.Extensions.Logging;
+
 using TenantRag.Application.Llm;
 using TenantRag.Application.Prompts;
 
@@ -24,7 +26,7 @@ public sealed class QuestionPlanner(
     /// <summary>A user is waiting. After this the question goes on without a rewrite.</summary>
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
-    public static readonly string SystemPrompt = PromptFile.Read(PromptVersion);
+    private static readonly string SystemPrompt = PromptFile.Read(PromptVersion);
 
     /// <returns>The plan, and what the call cost (null when there was no billed answer).</returns>
     public async Task<(QuestionPlan Plan, LlmUsage? Usage)> PlanAsync(
@@ -71,10 +73,10 @@ public sealed class QuestionPlanner(
         {
             var text =
                 turn.Text.Length <= MaxTurnLength ? turn.Text : turn.Text[..MaxTurnLength] + "…";
-            message.Append(turn.FromUser ? "User:" : "Assistant:").Append(text).Append('\n');
+            message.Append(turn.FromUser ? "User: " : "Assistant: ").Append(text).Append('\n');
         }
 
-        var today = timeProvider.GetUtcNow().ToString("yyy-MM-dd", CultureInfo.InstalledUICulture);
+        var today = timeProvider.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InstalledUICulture);
         return message
             .Append("</conversation>\n<today>")
             .Append(today)
@@ -90,7 +92,7 @@ public sealed class QuestionPlanner(
         if (answer is null)
             return AsTyped(question);
 
-        var query = string.IsNullOrWhiteSpace(answer.StandaloneQuery)
+        var query = string.IsNullOrWhiteSpace(answer.StandaloneQuery.Trim())
             ? question
             : answer.StandaloneQuery;
         var subQueries = answer

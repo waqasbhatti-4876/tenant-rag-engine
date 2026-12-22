@@ -18,7 +18,7 @@ public enum QuestionRoute
 public sealed record QuestionPlan(
     QuestionRoute Route,
     string StandaloneQuery,
-    IReadOnlyList<string> Subqueries
+    IReadOnlyList<string> SubQueries
 )
 {
     /// <summary>What to send to hybrid search: nothing, one query or one per side.</summary>
@@ -26,7 +26,7 @@ public sealed record QuestionPlan(
         Route switch
         {
             QuestionRoute.Chat => [],
-            QuestionRoute.Compare => Subqueries,
+            QuestionRoute.Compare => SubQueries,
             _ => [StandaloneQuery],
         };
 }

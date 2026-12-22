@@ -9,7 +9,7 @@ public sealed class PricingOptions
     public Dictionary<string, ModelPrice> Models { get; set; } = [];
 }
 
-///<summary>USD 1 per million tokens.</summary>
+///<summary>USD per 1 million tokens.</summary>
 public sealed class ModelPrice
 {
     public decimal Input { get; set; }
@@ -19,5 +19,5 @@ public sealed class ModelPrice
 
     public decimal Cost(long input, long output, long cacheWrite, long cacheRead) =>
         (input * Input + output * Output + cacheWrite * CacheWrite + cacheRead * CacheRead)
-        / 1_00_000m;
+        / 1_000_000m;
 }

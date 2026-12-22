@@ -1,12 +1,16 @@
 using Amazon.Runtime;
 using Amazon.S3;
+
 using Anthropic;
+
 using Hangfire;
 using Hangfire.PostgreSql;
+
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+
 using TenantRag.Application.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
@@ -273,7 +277,7 @@ public static class DependencyInjection
         services.AddSingleton(sp => new AnthropicClient
         {
             ApiKey = sp.GetRequiredService<IOptions<AnthropicOptions>>().Value.ApiKey,
-            MaxRetries = 1, // a user i waiting; planner's own deadline is 5 s
+            MaxRetries = 1, // a user is waiting; planner's own deadline is 5 s
         });
         services.AddSingleton<ILlmClient, ClaudeClient>();
         services.AddSingleton<QuestionPlanner>();
