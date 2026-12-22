@@ -9,4 +9,7 @@ public sealed class AnthropicOptions
 
     /// <summary>Small and cheap: rewrite, route and judge.</summary>
     public string FastModel { get; set; } = "";
+
+    /// <summary>Larger and better: the answers users read.</summary>
+    public string AnswerModel { get; set; } = "";
 }

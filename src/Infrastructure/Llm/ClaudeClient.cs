@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Anthropic;
 using Anthropic.Exceptions;
@@ -20,6 +21,9 @@ public sealed class ClaudeClient(
 {
     // The model may think a little first, and thinking counts too. A plan itself is ~100 tokens.
     private const int MaxTokens = 1_024;
+
+    // A concise answer is ~300 tokens; the rest is room for thinking (it counts towards the limit).
+    private const int MaxAnswerTokens = 2_048;
 
     public async Task<LlmResult<T>> CompleteJsonAsync<T>(
         string systemPrompt,
@@ -56,6 +60,76 @@ public sealed class ClaudeClient(
 
         var usage = ToUsage(model, response.Usage, timeProvider.GetElapsedTime(started));
         return new LlmResult<T>(Read<T>(response), usage);
+    }
+
+    public async IAsyncEnumerable<LlmStreamItem> StreamAnswerAsync(
+        string systemPrompt,
+        string userMessage,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        var model = options.Value.AnswerModel;
+        var request = new MessageCreateParams
+        {
+            Model = model,
+            MaxTokens = MaxAnswerTokens,
+            // Marked for prompt caching. Claude only caches prompts of 512+ tokens, so this one
+            // (~250 tokens) is not cached yet; it will be once the prompt grows (07 §6).
+            System = new List<TextBlockParam>
+            {
+                new() { Text = systemPrompt, CacheControl = new CacheControlEphemeral() },
+            },
+            Messages = [new UserMessageParam { Content = userMessage }],
+            OutputConfig = new OutputConfig { Effort = Effort.Low },
+        };
+
+        var started = timeProvider.GetTimestamp();
+        TimeSpan? firstText = null;
+        var aggregator = new MessageContentAggregator();
+        await using var stream = client
+            .Messages.CreateStreaming(request, cancellationToken)
+            .CollectAsync(aggregator)
+            .GetAsyncEnumerator(cancellationToken);
+
+        while (await NextAsync(stream, model))
+        {
+            if (
+                stream.Current.TryPickContentBlockDelta(out var delta)
+                && delta.Delta.TryPickText(out var text)
+            )
+            {
+                firstText ??= timeProvider.GetElapsedTime(started);
+                yield return new LlmText(text.Text);
+            }
+        }
+
+        var message = aggregator.Message();
+        var complete = message.StopReason == "end_turn";
+        if (!complete)
+            logger.LogWarning("Claude stopped early: {StopReason}", message.StopReason?.Raw());
+
+        var elapsed = timeProvider.GetElapsedTime(started);
+        yield return new LlmFinished(
+            ToUsage(model, message.Usage, elapsed),
+            complete,
+            (int)(firstText ?? elapsed).TotalMilliseconds
+        );
+    }
+
+    /// <summary>"yield return" cannot sit inside try/catch, so errors are translated here.</summary>
+    private static async Task<bool> NextAsync(
+        IAsyncEnumerator<RawMessageStreamEvent> stream,
+        string model
+    )
+    {
+        try
+        {
+            return await stream.MoveNextAsync();
+        }
+        catch (Exception ex) when (ex is AnthropicException or HttpRequestException)
+        {
+            throw new LlmUnavailableException($"Claude ({model}) did not answer.", ex);
+        }
     }
 
     private T? Read<T>(Message response)

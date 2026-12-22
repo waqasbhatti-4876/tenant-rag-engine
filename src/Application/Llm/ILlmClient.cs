@@ -14,7 +14,27 @@ public interface ILlmClient
         CancellationToken cancellationToken
     )
         where T : class, new();
+
+    /// <summary>
+    /// The answer the user reads, from the large model, as it is written. The last item is always
+    /// <see cref="LlmFinished"/>, with the cost.
+    /// </summary>
+    /// <exception cref="LlmUnavailableException">The provider is down, overloaded or the stream broke.</exception>
+    IAsyncEnumerable<LlmStreamItem> StreamAnswerAsync(
+        string systemPrompt,
+        string userMessage,
+        CancellationToken cancellationToken
+    );
 }
+
+public abstract record LlmStreamItem;
+
+/// <summary>The next piece of the answer, a few words long.</summary>
+public sealed record LlmText(string Text) : LlmStreamItem;
+
+/// <param name="Complete">False when the model declined or ran out of tokens: the text may be cut off.</param>
+/// <param name="FirstTextMs">Time to the first word, what the user feels (04 §8: target &lt; 1 s for this step).</param>
+public sealed record LlmFinished(LlmUsage Usage, bool Complete, int FirstTextMs) : LlmStreamItem;
 
 /// <param name="Value">Null when the model declined, or was cut off before the JSON was complete.</param>
 /// <param name="Usage">Billed in every case, so it is always here.</param>

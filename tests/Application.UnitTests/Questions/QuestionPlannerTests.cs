@@ -180,6 +180,12 @@ public sealed class QuestionPlannerTests
                 ? throw Failure
                 : new LlmResult<T>((T?)(object?)answer, Usage);
         }
+
+        public IAsyncEnumerable<LlmStreamItem> StreamAnswerAsync(
+            string systemPrompt,
+            string userMessage,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException("The planner never streams.");
     }
 
     /// <summary>Every timer rings after 20 ms, so the test does not wait 5 seconds for the deadline.</summary>

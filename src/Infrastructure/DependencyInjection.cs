@@ -1,16 +1,12 @@
 using Amazon.Runtime;
 using Amazon.S3;
-
 using Anthropic;
-
 using Hangfire;
 using Hangfire.PostgreSql;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
 using TenantRag.Application.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
@@ -18,6 +14,7 @@ using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
 using TenantRag.Application.Retrieval;
 using TenantRag.Application.Tenancy;
+using TenantRag.Infrastructure.Answers;
 using TenantRag.Infrastructure.Auth;
 using TenantRag.Infrastructure.Documents;
 using TenantRag.Infrastructure.Ingestion;
@@ -57,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<IDocumentService, DocumentService>();
         services.AddScoped<IDocumentStatusNotifier, PostgresDocumentStatusNotifier>();
         services.AddScoped<IHybridSearch, HybridSearch>();
+        services.AddScoped<ISourceLoader, SourceLoader>();
 
         return services;
     }
@@ -271,6 +269,10 @@ public static class DependencyInjection
             .Validate<IOptions<PricingOptions>>(
                 (o, prices) => prices.Value.Models.ContainsKey(o.FastModel),
                 "Anthropic:FastModel needs a price in Pricing:Models."
+            )
+            .Validate<IOptions<PricingOptions>>(
+                (o, prices) => prices.Value.Models.ContainsKey(o.AnswerModel),
+                "Anthropic:AnswerModel needs a price in Pricing:Models."
             )
             .ValidateOnStart();
 

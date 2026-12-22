@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text;
-
 using Microsoft.Extensions.Logging;
-
 using TenantRag.Application.Llm;
 using TenantRag.Application.Prompts;
 
