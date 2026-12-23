@@ -6,6 +6,7 @@ using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using TenantRag.Application.Questions;
 
 namespace TenantRag.Infrastructure.Observability;
 
@@ -37,6 +38,7 @@ public static class ObservabilityExtensions
                 tracer
                     .SetSampler(new ParentBasedSampler(new SkipStandaloneClientCallsSampler()))
                     .AddSource(Telemetry.IngestionSourceName)
+                    .AddSource(AskQuestionHandler.TelemetrySourceName)
                     .AddHttpClientInstrumentation() // parser and OpenAI calls (URLs only, no bodies or keys)
                     .AddNpgsql(); //SQL with parameter placeholders, never the values
                 tracing?.Invoke(tracer);

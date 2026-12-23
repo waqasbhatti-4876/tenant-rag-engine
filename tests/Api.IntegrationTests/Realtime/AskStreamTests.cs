@@ -1,0 +1,213 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Microsoft.AspNetCore.SignalR.Client;
+using TenantRag.Api.IntegrationTests.Fakes;
+using TenantRag.Api.IntegrationTests.Realtime;
+using TenantRag.Api.Realtime;
+using TenantRag.Application.Answers;
+using TenantRag.Application.Questions;
+using TenantRag.Domain.Chunks;
+using TenantRag.Domain.Users;
+
+namespace TenantRag.Api.IntegrationTests.Realtime;
+
+/// <summary>The whole question path through the hub: real search and database, scripted Claude (05 §6.1).</summary>
+public sealed class AskStreamTests(AskApiFactory api) : IClassFixture<AskApiFactory>
+{
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+
+    private CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_question_streams_steps_the_answer_a_citation_and_done()
+    {
+        var (_, user) = await api.SeedUserAsync(UserRole.TenantAdmin);
+        var document = await SeedReportAsync(user);
+        api.Llm.Reset(["Revenue was $5.2m ", "[1", "]."]);
+        await using var hub = await ConnectAsync(user);
+
+        var events = await AskAsync(hub, "What was revenue?");
+
+        Assert.Equal(
+            ["step", "step", "step", "step", "token", "token", "token", "citation", "done"],
+            events.Select(e => e.Type)
+        );
+        Assert.Equal(Enumerable.Range(1, events.Count), events.Select(e => e.Seq));
+        Assert.Single(events.Select(e => e.MessageId).Distinct());
+        Assert.Equal(
+            ["rewriting", "searching", "reranking", "answering"],
+            events.Take(4).Select(e => e.Data.GetProperty("name").GetString())
+        );
+
+        var citation = events[7].Data;
+        Assert.Equal(1, citation.GetProperty("n").GetInt32());
+        Assert.Equal(document.Id, citation.GetProperty("documentId").GetGuid());
+        Assert.Equal("seeded.pdf", citation.GetProperty("fileName").GetString());
+        Assert.Equal(7, citation.GetProperty("page").GetInt32());
+        Assert.Equal(1, citation.GetProperty("boundingBoxes").GetArrayLength());
+
+        var done = events[8].Data;
+        Assert.Equal(events[8].MessageId, done.GetProperty("messageId").GetGuid());
+        Assert.Equal("lookup", done.GetProperty("route").GetString());
+        Assert.Equal(0.0041m, done.GetProperty("costUsd").GetDecimal()); // plan + embedding + answer
+    }
+
+    [Fact]
+    public async Task Only_admins_see_the_cost()
+    {
+        var (_, user) = await api.SeedUserAsync(UserRole.TenantUser);
+        await SeedReportAsync(user);
+        api.Llm.Reset(["Revenue was $5.2m [1]."]);
+        await using var hub = await ConnectAsync(user);
+
+        var events = await AskAsync(hub, "What was revenue?");
+
+        var done = events[^1];
+        Assert.Equal("done", done.Type);
+        Assert.Equal(JsonValueKind.Null, done.Data.GetProperty("costUsd").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_question_never_finds_another_tenants_documents()
+    {
+        var (_, alice) = await api.SeedUserAsync();
+        var (_, bob) = await api.SeedUserAsync();
+        await SeedReportAsync(alice); // the perfect match for any question, but Alice's
+        api.Llm.Reset(["Should not be asked [1]."]);
+        await using var hub = await ConnectAsync(bob);
+
+        var events = await AskAsync(hub, "What was revenue?");
+
+        Assert.Equal(["step", "step", "step", "token", "done"], events.Select(e => e.Type));
+        Assert.Equal(AnswerPrompt.NotFound, events[3].Data.GetProperty("text").GetString());
+    }
+
+    [Fact]
+    public async Task Stop_cancels_the_claude_call()
+    {
+        var (_, user) = await api.SeedUserAsync();
+        await SeedReportAsync(user);
+        api.Llm.Reset(["Revenue was "], hang: true);
+        await using var hub = await ConnectAsync(user);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var item in Stream(hub, "What was revenue?", stop.Token))
+            {
+                if (item.Type == "token")
+                    await stop.CancelAsync(); // the user pressed Stop
+            }
+        });
+
+        await api.Llm.Cancelled.Task.WaitAsync(Timeout, Ct);
+    }
+
+    [Fact]
+    public async Task A_blank_question_gets_an_error_event()
+    {
+        var (_, user) = await api.SeedUserAsync();
+        await using var hub = await ConnectAsync(user);
+
+        var events = await AskAsync(hub, "   ");
+
+        var error = Assert.Single(events);
+        Assert.Equal("error", error.Type);
+        Assert.Equal(AskError.InvalidRequest, error.Data.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task The_trace_has_the_route_and_counts_but_not_the_question()
+    {
+        var (_, user) = await api.SeedUserAsync();
+        await SeedReportAsync(user);
+        api.Llm.Reset(["Revenue was $5.2m [1]."]);
+        await using var hub = await ConnectAsync(user);
+        var question = "What was revenue " + Guid.NewGuid() + "?";
+
+        await AskAsync(hub, question);
+
+        // The exporter is shared with the other tests: no "ask" span at all may carry the question.
+        var spans = await WaitForAskSpansAsync();
+        Assert.Contains(spans, s =>
+            s.GetTagItem("ask.route") as string == "Lookup"
+            && (int?)s.GetTagItem("ask.sources") == 1
+        );
+        Assert.DoesNotContain(spans, s =>
+            s.TagObjects.Any(t =>
+                t.Value?.ToString()?.Contains(question, StringComparison.Ordinal) == true
+            )
+        );
+    }
+
+    /// <summary>A document with one section (parent) and one passage (child) that matches every question.</summary>
+    private async Task<Domain.Documents.Document> SeedReportAsync(User owner)
+    {
+        var document = await api.SeedDocumentAsync(owner);
+        var parent = Chunk.CreateParent(
+            owner.TenantId,
+            document.Id,
+            0,
+            "Results",
+            "Revenue was $5.2 million in 2024.",
+            10,
+            7,
+            7,
+            [new BoundingBox(7, 72, 400, 450, 90)]
+        );
+        var child = Chunk.CreateChild(
+            parent,
+            0,
+            "Revenue was $5.2 million in 2024.",
+            10,
+            7,
+            7,
+            [new BoundingBox(7, 72, 400, 450, 30)]
+        );
+        child.SetEmbedding(FixedEmbeddings.Vector, "fake-embedding");
+        await api.SeedAsync(parent, child);
+        return document;
+    }
+
+    private async Task<HubConnection> ConnectAsync(User user)
+    {
+        var hub = api.CreateHubConnection(await api.LoginAsync(user.Email));
+        await hub.StartAsync(Ct);
+        return hub;
+    }
+
+    private async Task<List<Envelope>> AskAsync(HubConnection hub, string question)
+    {
+        var events = new List<Envelope>();
+        await foreach (var item in Stream(hub, question, Ct))
+            events.Add(item);
+        return events;
+    }
+
+    private static IAsyncEnumerable<Envelope> Stream(
+        HubConnection hub,
+        string question,
+        CancellationToken cancellationToken
+    )
+    {
+        return hub.StreamAsync<Envelope>(
+            "Ask",
+            new AskRequest(question, Guid.CreateVersion7(), Guid.CreateVersion7()),
+            cancellationToken
+        );
+    }
+
+    private async Task<List<Activity>> WaitForAskSpansAsync()
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            var spans = api.Spans.ToArray().Where(s => s.OperationName == "ask").ToList();
+            if (spans.Count > 0)
+                return spans;
+            await Task.Delay(100, Ct);
+        }
+        throw new TimeoutException("No ask span was exported.");
+    }
+
+    private sealed record Envelope(string Type, Guid MessageId, int Seq, JsonElement Data);
+}

@@ -34,6 +34,7 @@ builder.AddObservability(
 builder.Services.AddInfrastructure(appConnectionString);
 builder.Services.AddDocumentStorage(builder.Configuration);
 builder.Services.AddIngestionQueue(appConnectionString);
+builder.Services.AddQueryEmbeddings(builder.Configuration);
 builder.Services.AddReranker(builder.Configuration);
 builder.Services.AddQuestionPlanning(builder.Configuration);
 

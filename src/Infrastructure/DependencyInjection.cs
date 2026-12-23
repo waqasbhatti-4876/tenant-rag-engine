@@ -1,16 +1,12 @@
 using Amazon.Runtime;
 using Amazon.S3;
-
 using Anthropic;
-
 using Hangfire;
 using Hangfire.PostgreSql;
-
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-
 using TenantRag.Application.Answers;
 using TenantRag.Application.Auth;
 using TenantRag.Application.Documents;
@@ -183,24 +179,11 @@ public static class DependencyInjection
         );
 
         services
-            .AddOptions<OpenAiOptions>()
-            .Bind(configuration.GetSection(OpenAiOptions.SectionName))
-            .Validate(
-                o => !string.IsNullOrWhiteSpace(o.ApiKey),
-                "OpenAI:ApiKey is required (user-secrets)."
-            )
-            .ValidateOnStart();
-
-        services
-            .AddHttpClient<IEmbeddingService, OpenAiEmbeddingService>(
-                (sp, http) =>
-                    http.BaseAddress = sp.GetRequiredService<
-                        IOptions<OpenAiOptions>
-                    >().Value.BaseUrl
-            )
+            .AddOpenAiEmbeddings(configuration)
             // Retries 429 (rate limit) and 5xx with growing delays, and honours Retry-After (03 §4.3).
             .AddStandardResilienceHandler(options =>
             {
+                // ...the existing 5 retries / 60 s / 120 s / 5 min settings stay as they are...
                 options.Retry.MaxRetryAttempts = 5;
                 options.Retry.Delay = TimeSpan.FromSeconds(2);
                 options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(60);
@@ -212,6 +195,48 @@ public static class DependencyInjection
         services.AddSingleton<DocumentChunker>();
         services.AddScoped<IngestDocumentJob>();
         return services;
+    }
+
+    /// <summary>
+    /// Api only: embeds the user's question. A user is waiting, so one quick retry instead of the Worker's five.
+    /// </summary>
+    public static IServiceCollection AddQueryEmbeddings(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
+    {
+        services
+            .AddOpenAiEmbeddings(configuration)
+            .AddStandardResilienceHandler(options =>
+            {
+                options.Retry.MaxRetryAttempts = 1;
+                options.Retry.Delay = TimeSpan.FromMilliseconds(200);
+                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(3);
+                options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(30);
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(8);
+            });
+        return services;
+    }
+
+    /// <summary>OpenAI's key and model, and the HttpClient for the embedding API. The caller adds the retries.</summary>
+    private static IHttpClientBuilder AddOpenAiEmbeddings(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
+    {
+        services
+            .AddOptions<OpenAiOptions>()
+            .Bind(configuration.GetSection(OpenAiOptions.SectionName))
+            .Validate(
+                o => !string.IsNullOrWhiteSpace(o.ApiKey),
+                "OpenAI:ApiKey is required (user-secrets)."
+            )
+            .ValidateOnStart();
+
+        return services.AddHttpClient<IEmbeddingService, OpenAiEmbeddingService>(
+            (sp, http) =>
+                http.BaseAddress = sp.GetRequiredService<IOptions<OpenAiOptions>>().Value.BaseUrl
+        );
     }
 
     /// <summary>
@@ -288,6 +313,7 @@ public static class DependencyInjection
         });
         services.AddSingleton<ILlmClient, ClaudeClient>();
         services.AddSingleton<QuestionPlanner>();
+        services.AddScoped<AskQuestionHandler>();
         return services;
     }
 }

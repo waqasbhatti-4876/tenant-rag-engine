@@ -71,9 +71,11 @@ public sealed class HybridSearch(AppDbContext db, ITenantContext tenantContext) 
                 SELECT COALESCE(vec.id, fts.id) AS chunk_id,
                        (COALESCE(1.0 / ({RrfK} + vec.rnk), 0) + COALESCE(1.0 / ({RrfK} + fts.rnk), 0))::float8 AS score,
                        vec.rnk::int AS vector_rank,
-                       fts.rnk::int AS text_rank
+                       fts.rnk::int AS text_rank,
+                       c.content
                 FROM vec
                 FULL OUTER JOIN fts ON vec.id = fts.id
+                JOIN chunks c ON c.id = COALESCE(vec.id, fts.id)
                 ORDER BY score DESC, chunk_id
                 LIMIT {limit}
                 """

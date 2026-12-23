@@ -162,6 +162,15 @@ public sealed class HybridSearchTests(PostgresFixture db)
     }
 
     [Fact]
+    public async Task Each_hit_carries_its_text_for_the_reranker()
+    {
+        var hits = await SearchAsAcme(Question, QuestionVector);
+
+        Assert.Equal(_bothMatch.Content, hits.Single(h => h.ChunkId == _bothMatch.Id).Content);
+        Assert.Equal(_meaningOnly.Content, hits.Single(h => h.ChunkId == _meaningOnly.Id).Content);
+    }
+
+    [Fact]
     public async Task Finds_a_chunk_by_meaning_when_no_words_match()
     {
         var hits = await SearchAsAcme(Question, QuestionVector);

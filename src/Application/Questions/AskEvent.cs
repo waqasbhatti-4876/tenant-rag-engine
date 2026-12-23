@@ -1,0 +1,32 @@
+using TenantRag.Application.Answers;
+
+namespace TenantRag.Application.Questions;
+
+/// <summary>What happens while a question is answered, in order. The hub sends each one to the browser (05 §6.1).</summary>
+public abstract record AskEvent;
+
+/// <summary>A step of the pipeline starts; the UI shows it as progress.</summary>
+public sealed record AskStep(string Name) : AskEvent
+{
+    public const string Rewriting = "rewriting";
+    public const string Searching = "searching";
+    public const string Reranking = "reranking";
+    public const string Answering = "answering";
+}
+
+/// <summary>The next words of the answer.</summary>
+public sealed record AskToken(string Text) : AskEvent;
+
+/// <summary>The answer cited this source for the first time.</summary>
+public sealed record AskCitation(Citation Citation) : AskEvent;
+
+/// <summary>The answer is complete. Always the last event, unless there was an error.</summary>
+/// <param name="CostUsd">Everything this question cost: plan, query embedding and answer.</param>
+public sealed record AskDone(decimal CostUsd, QuestionRoute Route) : AskEvent;
+
+/// <summary>The answer stopped. The message is safe to show: it never contains exception details.</summary>
+public sealed record AskError(string Code, string Message) : AskEvent
+{
+    public const string InvalidRequest = "invalid_request";
+    public const string Internal = "internal";
+}

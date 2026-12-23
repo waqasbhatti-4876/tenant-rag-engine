@@ -25,7 +25,7 @@ using TenantRag.Infrastructure.IntegrationTests.Fixtures;
 namespace TenantRag.Api.IntegrationTests;
 
 /// <summary>The real Api, running in memory, connected to a throwaway Postgres.</summary>
-public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
+public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string Password = "Correct-Horse-42";
 
@@ -50,6 +50,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("S3:Bucket", "test-bucket");
         builder.UseSetting("Parser:BaseUrl", "http://parser.test"); // never called: no test reaches the reranker over HTTP
         builder.UseSetting("Anthropic:ApiKey", "test-key"); // never called: no test asks Claude
+        builder.UseSetting("OpenAI:ApiKey", "test-key"); // never called: no test embeds a question
 
         builder.ConfigureTestServices(services =>
         {
@@ -60,7 +61,19 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.ConfigureOpenTelemetryTracerProvider(tracing =>
                 tracing.AddInMemoryExporter(Spans)
             );
+            ConfigureFakes(services);
         });
+    }
+
+    /// <summary>A factory for one group of tests replaces more services here.</summary>
+    protected virtual void ConfigureFakes(IServiceCollection services) { }
+
+    /// <summary>Puts rows straight into the database, past RLS (as the migrator).</summary>
+    public async Task SeedAsync(params object[] entities)
+    {
+        await using var migrator = _database.CreateMigrationContext();
+        migrator.AddRange(entities);
+        await migrator.SaveChangesAsync();
     }
 
     /// <summary>Creates a tenant with one user (password = <see cref="Password"/>) and returns both.</summary>

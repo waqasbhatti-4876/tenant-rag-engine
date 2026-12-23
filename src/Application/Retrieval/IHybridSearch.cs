@@ -18,4 +18,11 @@ public interface IHybridSearch
 }
 
 /// <summary>One candidate chunk. A rank is null when that search did not find the chunk.</summary>
-public sealed record SearchHit(Guid ChunkId, double Score, int? VectorRank, int? TextRank);
+/// <param name="Content">The chunk's text, for the reranker.</param>
+public sealed record SearchHit(
+    Guid ChunkId,
+    double Score,
+    int? VectorRank,
+    int? TextRank,
+    string Content
+);
