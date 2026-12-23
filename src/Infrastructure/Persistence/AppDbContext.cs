@@ -1,6 +1,7 @@
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using TenantRag.Application.Tenancy;
+using TenantRag.Domain.Chat;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Common;
 using TenantRag.Domain.Documents;
@@ -22,6 +23,9 @@ public sealed class AppDbContext(
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<Chunk> Chunks => Set<Chunk>();
     public DbSet<LlmCall> LlmCalls => Set<LlmCall>();
+    public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<MessageCitation> MessageCitations => Set<MessageCitation>();
 
     // Read by the query filters on every query (EF re-evaluates it per DbContext instance).
     private Guid? CurrentTenantId => tenantContext.TenantId;

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR.Client;
+using Microsoft.EntityFrameworkCore;
 using TenantRag.Api.IntegrationTests.Fakes;
 using TenantRag.Api.IntegrationTests.Realtime;
 using TenantRag.Api.Realtime;
@@ -8,6 +9,7 @@ using TenantRag.Application.Answers;
 using TenantRag.Application.Questions;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Users;
+using TenantRag.Infrastructure.Auth;
 
 namespace TenantRag.Api.IntegrationTests.Realtime;
 
@@ -50,6 +52,102 @@ public sealed class AskStreamTests(AskApiFactory api) : IClassFixture<AskApiFact
         Assert.Equal(events[8].MessageId, done.GetProperty("messageId").GetGuid());
         Assert.Equal("lookup", done.GetProperty("route").GetString());
         Assert.Equal(0.0041m, done.GetProperty("costUsd").GetDecimal()); // plan + embedding + answer
+        Assert.NotEqual(Guid.Empty, done.GetProperty("sessionId").GetGuid()); // a new chat
+    }
+
+    [Fact]
+    public async Task The_answer_and_what_it_cost_are_saved_before_done()
+    {
+        var (_, user) = await api.SeedUserAsync();
+        var document = await SeedReportAsync(user);
+        api.Llm.Reset(["Revenue was $5.2m [1]", " and costs fell [7]."]);
+        await using var hub = await ConnectAsync(user);
+
+        var events = await AskAsync(hub, "What was revenue?");
+
+        var done = events[^1].Data;
+        var messageId = done.GetProperty("messageId").GetGuid();
+        var sessionId = done.GetProperty("sessionId").GetGuid();
+        var (messages, citations, calls) = await api.QueryAsync(async db =>
+            (
+                await db
+                    .Messages.IgnoreQueryFilters()
+                    .Where(m => m.SessionId == sessionId)
+                    .OrderBy(m => m.CreatedAt)
+                    .ToListAsync(Ct),
+                await db
+                    .MessageCitations.IgnoreQueryFilters()
+                    .Where(c => c.MessageId == messageId)
+                    .ToListAsync(Ct),
+                await db
+                    .LlmCalls.IgnoreQueryFilters()
+                    .Where(c => c.MessageId == messageId)
+                    .ToListAsync(Ct)
+            )
+        );
+
+        Assert.Equal(
+            ["What was revenue?", "Revenue was $5.2m [1] and costs fell."],
+            messages.Select(m => m.Content)
+        );
+        Assert.Equal(messageId, messages[1].Id);
+        var citation = Assert.Single(citations); // [7] pointed to no source
+        Assert.Equal((1, document.Id, 7), (citation.Ordinal, citation.DocumentId, citation.Page));
+        Assert.Equal(
+            ["Answer", "EmbedQuery", "Route"],
+            calls.Select(c => c.Purpose.ToString()).Order()
+        );
+        Assert.Equal(0.0041m, calls.Sum(c => c.CostUsd));
+        Assert.All(calls, c => Assert.Equal(user.TenantId, c.TenantId));
+    }
+
+    [Fact]
+    public async Task A_follow_up_in_the_same_chat_sees_the_earlier_messages()
+    {
+        var (_, user) = await api.SeedUserAsync();
+        await SeedReportAsync(user);
+        api.Llm.Reset(["Revenue was $5.2m [1]."]);
+        await using var hub = await ConnectAsync(user);
+        var first = await AskAsync(hub, "What was revenue in 2024?");
+        var chat = first[^1].Data.GetProperty("sessionId").GetGuid();
+
+        var second = await AskAsync(hub, "and in 2023?", chat);
+
+        Assert.Equal("done", second[^1].Type);
+        Assert.Equal(chat, second[^1].Data.GetProperty("sessionId").GetGuid());
+        Assert.Contains(
+            "User: What was revenue in 2024?\nAssistant: Revenue was $5.2m [1].",
+            api.Llm.LastPlanMessage,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task Nobody_else_can_continue_a_chat()
+    {
+        var (tenant, alice) = await api.SeedUserAsync();
+        await SeedReportAsync(alice);
+        api.Llm.Reset(["Revenue was $5.2m [1]."]);
+        await using var aliceHub = await ConnectAsync(alice);
+        var chat = (await AskAsync(aliceHub, "What was revenue?"))[^1]
+            .Data.GetProperty("sessionId")
+            .GetGuid();
+        var carol = User.Create( // same tenant, another user
+            tenant.Id,
+            $"carol-{Guid.CreateVersion7():N}@test.demo",
+            new PasswordHasher().Hash(ApiFactory.Password),
+            "Carol",
+            UserRole.TenantUser,
+            DateTimeOffset.UtcNow
+        );
+        await api.SeedAsync(carol);
+        await using var carolHub = await ConnectAsync(carol);
+
+        var events = await AskAsync(carolHub, "and in 2023?", chat);
+
+        var error = Assert.Single(events);
+        Assert.Equal("error", error.Type);
+        Assert.Equal(AskError.InvalidRequest, error.Data.GetProperty("code").GetString());
     }
 
     [Fact]
@@ -176,10 +274,14 @@ public sealed class AskStreamTests(AskApiFactory api) : IClassFixture<AskApiFact
         return hub;
     }
 
-    private async Task<List<Envelope>> AskAsync(HubConnection hub, string question)
+    private async Task<List<Envelope>> AskAsync(
+        HubConnection hub,
+        string question,
+        Guid? sessionId = null
+    )
     {
         var events = new List<Envelope>();
-        await foreach (var item in Stream(hub, question, Ct))
+        await foreach (var item in Stream(hub, question, Ct, sessionId))
             events.Add(item);
         return events;
     }
@@ -187,12 +289,13 @@ public sealed class AskStreamTests(AskApiFactory api) : IClassFixture<AskApiFact
     private static IAsyncEnumerable<Envelope> Stream(
         HubConnection hub,
         string question,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        Guid? sessionId = null
     )
     {
         return hub.StreamAsync<Envelope>(
             "Ask",
-            new AskRequest(question, Guid.CreateVersion7(), Guid.CreateVersion7()),
+            new AskRequest(question, sessionId, Guid.CreateVersion7()),
             cancellationToken
         );
     }

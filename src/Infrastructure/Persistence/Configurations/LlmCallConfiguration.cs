@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TenantRag.Domain.Chat;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Usage;
 
@@ -18,7 +19,12 @@ internal sealed class LlmCallConfiguration : IEntityTypeConfiguration<LlmCall>
         // "This tenant's spend this month" (budget check) and the cost dashboards.
         builder.HasIndex(c => new { c.TenantId, c.CreatedAt });
 
-        // message_id gets its foreign key when the messages table arrives (Week 2).
+        // Deleting a chat keeps what it cost: the budget and the dashboards still count it.
+        builder
+            .HasOne<Message>()
+            .WithMany()
+            .HasForeignKey(c => c.MessageId)
+            .OnDelete(DeleteBehavior.SetNull);
         builder
             .HasOne<Tenant>()
             .WithMany()

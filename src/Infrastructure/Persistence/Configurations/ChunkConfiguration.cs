@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -13,29 +12,13 @@ internal sealed class ChunkConfiguration : IEntityTypeConfiguration<Chunk>
 {
     public const int EmbeddingDimensions = 1536;
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     public void Configure(EntityTypeBuilder<Chunk> builder)
     {
         builder.HasKey(c => c.Id);
         builder.Property(c => c.Id).ValueGeneratedNever();
         builder.Property(c => c.Kind).HasConversion<string>();
 
-        builder
-            .Property(c => c.BoundingBoxes)
-            .HasColumnName("bboxes")
-            .HasColumnType("jsonb")
-            .HasConversion(
-                v => JsonSerializer.Serialize(v, JsonOptions),
-                v =>
-                    JsonSerializer.Deserialize<List<BoundingBox>>(v, JsonOptions)
-                    ?? new List<BoundingBox>(),
-                new ValueComparer<IReadOnlyList<BoundingBox>>(
-                    (a, b) => a!.SequenceEqual(b!),
-                    v => v.Aggregate(0, (hash, box) => HashCode.Combine(hash, box)),
-                    v => v.ToList()
-                )
-            );
+        builder.Property(c => c.BoundingBoxes).IsBoundingBoxes();
 
         builder
             .Property(c => c.Embedding)

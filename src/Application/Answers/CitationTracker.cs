@@ -47,6 +47,40 @@ public sealed partial class CitationTracker(int sourceCount)
         return found;
     }
 
+    /// <summary>
+    /// The answer as it is saved: markers that point to no source are removed ("[9]" of 6 sources),
+    /// and "[1, 9]" keeps only "[1]". Run once, on the whole answer, after the stream ended (04 §6).
+    /// </summary>
+    /// <returns>The cleaned answer, and how many source numbers were removed (for the log).</returns>
+    public static (string Text, int Removed) RemoveInvalidMarkers(string answer, int sourceCount)
+    {
+        var removed = 0;
+        var text = MarkerWithSpace()
+            .Replace(answer, marker =>
+            {
+                var numbers = marker
+                    .Groups[2]
+                    .Value.Split(',')
+                    .Select(n => int.Parse(n.Trim(), CultureInfo.InvariantCulture))
+                    .ToList();
+                var valid = numbers.Where(n => n >= 1 && n <= sourceCount).ToList();
+                removed += numbers.Count - valid.Count;
+
+                if (valid.Count == numbers.Count)
+                    return marker.Value;
+
+                // Nothing left: drop the marker and the space before it ("rose [9]." → "rose.").
+                return valid.Count == 0
+                    ? ""
+                    : marker.Groups[1].Value + "[" + string.Join(", ", valid) + "]";
+            })
+            .Trim();
+        return (text, removed);
+    }
+
     [GeneratedRegex(@"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]")]
     private static partial Regex Marker();
+
+    [GeneratedRegex(@"(\s?)\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]")]
+    private static partial Regex MarkerWithSpace();
 }

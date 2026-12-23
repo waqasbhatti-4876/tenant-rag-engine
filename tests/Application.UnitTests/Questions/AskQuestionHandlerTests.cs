@@ -1,22 +1,27 @@
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging.Abstractions;
 using TenantRag.Application.Answers;
+using TenantRag.Application.Chat;
 using TenantRag.Application.Ingestion;
 using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
 using TenantRag.Application.Retrieval;
 using TenantRag.Domain.Chunks;
+using TenantRag.Domain.Usage;
 
 namespace TenantRag.Application.UnitTests.Questions;
 
 public sealed class AskQuestionHandlerTests
 {
     private static readonly Guid Report = Guid.CreateVersion7();
+    private static readonly Guid User = Guid.CreateVersion7();
 
     private readonly FakeLlm _llm = new();
     private readonly FakeEmbeddings _embeddings = new();
     private readonly FakeSearch _search = new();
     private readonly FakeSourceLoader _sources = new();
+    private readonly FakeChatStore _chats = new();
+    private readonly Guid _messageId = Guid.CreateVersion7();
 
     private CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -44,9 +49,86 @@ public sealed class AskQuestionHandlerTests
             (1, Report, "report.pdf", 4),
             (citation.N, citation.DocumentId, citation.FileName, citation.Page)
         );
-        // Plan 0.001 + query embedding 0.0001 + answer 0.002.
-        Assert.Equal(new AskDone(0.0031m, QuestionRoute.Lookup), events[8]);
+        // Plan 0.001 + query embedding 0.0001 + answer 0.002, in a new chat.
+        var done = Assert.IsType<AskDone>(events[8]);
+        Assert.Equal((0.0031m, QuestionRoute.Lookup), (done.CostUsd, done.Route));
+        Assert.Equal(_chats.Saved.Single().SessionId, done.SessionId);
         Assert.Equal(9, events.Count);
+    }
+
+    [Fact]
+    public async Task The_question_the_answer_its_citations_and_every_paid_call_are_saved()
+    {
+        _llm.Answer = ["Revenue was $5.2m [1]."];
+
+        await AskAsync("What was revenue?");
+
+        var saved = Assert.Single(_chats.Saved);
+        Assert.True(saved.IsNewSession);
+        Assert.Equal((User, "What was revenue?"), (saved.UserId, saved.Question));
+        var answer = saved.Answer!;
+        Assert.Equal(_messageId, answer.MessageId);
+        Assert.Equal("Revenue was $5.2m [1].", answer.Text);
+        Assert.Equal(AnswerPrompt.Version, answer.PromptVersion);
+        Assert.Equal([1], answer.CitedSources.Select(s => s.Number));
+        Assert.Equal(
+            [
+                (LlmPurpose.Route, 0.001m),
+                (LlmPurpose.EmbedQuery, 0.0001m),
+                (LlmPurpose.Answer, 0.002m),
+            ],
+            saved.Calls.Select(c => (c.Purpose, c.Usage.CostUsd))
+        );
+        Assert.Equal(
+            ("test-embedding", 5),
+            (saved.Calls[1].Usage.Model, saved.Calls[1].Usage.InputTokens)
+        );
+    }
+
+    [Fact]
+    public async Task A_follow_up_sends_the_chat_so_far_to_the_rewrite()
+    {
+        var chat = Guid.CreateVersion7();
+        _chats.Histories[chat] =
+        [
+            new ChatTurn(true, "What was Northwind's revenue in 2024?"),
+            new ChatTurn(false, "It was $5.2m [1]."),
+        ];
+
+        var events = await AskAsync("and in 2023?", chat);
+
+        Assert.Contains(
+            "User: What was Northwind's revenue in 2024?\nAssistant: It was $5.2m [1].",
+            _llm.PlanUserMessage,
+            StringComparison.Ordinal
+        );
+        var saved = Assert.Single(_chats.Saved);
+        Assert.Equal((chat, false), (saved.SessionId, saved.IsNewSession));
+        Assert.Equal(chat, Assert.IsType<AskDone>(events[^1]).SessionId);
+    }
+
+    [Fact]
+    public async Task A_chat_that_is_not_the_users_is_refused_before_anything_is_paid()
+    {
+        var events = await AskAsync("and in 2023?", Guid.CreateVersion7());
+
+        var error = Assert.IsType<AskError>(Assert.Single(events));
+        Assert.Equal(AskError.InvalidRequest, error.Code);
+        Assert.Null(_llm.PlanUserMessage);
+        Assert.Empty(_chats.Saved);
+    }
+
+    [Fact]
+    public async Task A_citation_that_points_to_no_source_is_not_saved()
+    {
+        _llm.Answer = ["Revenue was $5.2m [1]", " and costs fell [9]."];
+
+        var events = await AskAsync("What was revenue?");
+
+        Assert.Single(events.OfType<AskCitation>());
+        var answer = _chats.Saved.Single().Answer!;
+        Assert.Equal("Revenue was $5.2m [1] and costs fell.", answer.Text);
+        Assert.Equal([1], answer.CitedSources.Select(s => s.Number));
     }
 
     [Fact]
@@ -72,6 +154,7 @@ public sealed class AskQuestionHandlerTests
             _llm.AnswerUserMessage,
             StringComparison.Ordinal
         );
+        Assert.Equal("Northwind revenue 2024", _chats.Saved.Single().Answer!.StandaloneQuery);
     }
 
     [Fact]
@@ -93,22 +176,21 @@ public sealed class AskQuestionHandlerTests
     }
 
     [Fact]
-    public async Task A_greeting_is_answered_without_a_search()
+    public async Task A_greeting_is_answered_without_a_search_and_saved()
     {
         _llm.Plan = new RouteAnswer { Route = QuestionRoute.Chat, StandaloneQuery = "hello" };
 
         var events = await AskAsync("hello!");
 
         Assert.Equal(
-            [
-                new AskStep(AskStep.Rewriting),
-                new AskToken(AskQuestionHandler.ChatReply),
-                new AskDone(0.001m, QuestionRoute.Chat),
-            ],
-            events
+            [new AskStep(AskStep.Rewriting), new AskToken(AskQuestionHandler.ChatReply)],
+            events[..2]
         );
+        Assert.Equal((0.001m, QuestionRoute.Chat), Done(events));
         Assert.Empty(_search.Queries);
         Assert.Null(_llm.AnswerUserMessage);
+        var answer = _chats.Saved.Single().Answer!;
+        Assert.Equal((AskQuestionHandler.ChatReply, null), (answer.Text, answer.PromptVersion));
     }
 
     [Fact]
@@ -122,6 +204,18 @@ public sealed class AskQuestionHandlerTests
         Assert.IsType<AskDone>(events[^1]);
         Assert.DoesNotContain(new AskStep(AskStep.Answering), events);
         Assert.Null(_llm.AnswerUserMessage);
+        Assert.Equal(AnswerPrompt.NotFound, _chats.Saved.Single().Answer!.Text);
+    }
+
+    [Fact]
+    public async Task An_empty_answer_becomes_a_short_apology()
+    {
+        _llm.Answer = [];
+
+        var events = await AskAsync("What was revenue?");
+
+        Assert.Equal(new AskToken(AskQuestionHandler.NoAnswer), events[^2]);
+        Assert.Equal(AskQuestionHandler.NoAnswer, _chats.Saved.Single().Answer!.Text);
     }
 
     [Theory]
@@ -134,6 +228,7 @@ public sealed class AskQuestionHandlerTests
 
         Assert.Equal(AskError.InvalidRequest, Assert.IsType<AskError>(Assert.Single(events)).Code);
         Assert.Null(_llm.PlanUserMessage);
+        Assert.Empty(_chats.Saved);
     }
 
     [Fact]
@@ -145,7 +240,7 @@ public sealed class AskQuestionHandlerTests
     }
 
     [Fact]
-    public async Task Claude_failing_mid_answer_ends_the_stream_with_an_error()
+    public async Task Claude_failing_mid_answer_ends_the_stream_with_an_error_and_keeps_the_costs()
     {
         _llm.Answer = ["Revenue was "];
         _llm.AnswerFailure = new LlmUnavailableException("overloaded", new HttpRequestException());
@@ -156,6 +251,10 @@ public sealed class AskQuestionHandlerTests
         var error = Assert.IsType<AskError>(events[^1]);
         Assert.Equal(AskError.Internal, error.Code);
         Assert.DoesNotContain(events, e => e is AskDone);
+        // The plan and the embedding were billed: they count towards the budget. No answer is saved.
+        var saved = Assert.Single(_chats.Saved);
+        Assert.Null(saved.Answer);
+        Assert.Equal([LlmPurpose.Route, LlmPurpose.EmbedQuery], saved.Calls.Select(c => c.Purpose));
     }
 
     [Fact]
@@ -171,7 +270,18 @@ public sealed class AskQuestionHandlerTests
     }
 
     [Fact]
-    public async Task Stop_cancels_the_answer_while_it_streams()
+    public async Task Failing_to_save_the_answer_is_an_error_not_done()
+    {
+        _chats.Failure = new InvalidOperationException("database down");
+
+        var events = await AskAsync("What was revenue?");
+
+        Assert.Equal(AskError.Internal, Assert.IsType<AskError>(events[^1]).Code);
+        Assert.DoesNotContain(events, e => e is AskDone);
+    }
+
+    [Fact]
+    public async Task Stop_cancels_the_answer_while_it_streams_and_keeps_the_costs()
     {
         _llm.Answer = ["Revenue was "];
         _llm.HangAfterAnswer = true;
@@ -180,7 +290,7 @@ public sealed class AskQuestionHandlerTests
 
         var reading = Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
         {
-            await foreach (var item in Handler().AskAsync("What was revenue?", stop.Token))
+            await foreach (var item in Handler().AskAsync(Input("What was revenue?"), stop.Token))
             {
                 events.Add(item);
                 if (item is AskToken)
@@ -191,6 +301,9 @@ public sealed class AskQuestionHandlerTests
         await reading.WaitAsync(TimeSpan.FromSeconds(5), Ct);
         Assert.True(_llm.AnswerCancelled);
         Assert.DoesNotContain(events, e => e is AskError or AskDone);
+        var saved = Assert.Single(_chats.Saved);
+        Assert.Null(saved.Answer);
+        Assert.Equal([LlmPurpose.Route, LlmPurpose.EmbedQuery], saved.Calls.Select(c => c.Purpose));
     }
 
     [Fact]
@@ -199,19 +312,29 @@ public sealed class AskQuestionHandlerTests
         _llm.Answer = ["Revenue was "];
         _llm.HangAfterAnswer = true;
 
-        await foreach (var item in Handler().AskAsync("What was revenue?", Ct))
+        await foreach (var item in Handler().AskAsync(Input("What was revenue?"), Ct))
         {
             if (item is AskToken)
                 break; // the connection dropped: the reader goes away without cancelling
         }
 
         Assert.True(_llm.AnswerCancelled);
+        Assert.Null(Assert.Single(_chats.Saved).Answer);
     }
 
-    private async Task<List<AskEvent>> AskAsync(string? question)
+    private static (decimal, QuestionRoute) Done(List<AskEvent> events)
+    {
+        var done = Assert.IsType<AskDone>(events[^1]);
+        return (done.CostUsd, done.Route);
+    }
+
+    private AskInput Input(string? question, Guid? sessionId = null) =>
+        new(User, sessionId, _messageId, question);
+
+    private async Task<List<AskEvent>> AskAsync(string? question, Guid? sessionId = null)
     {
         var events = new List<AskEvent>();
-        await foreach (var item in Handler().AskAsync(question, Ct))
+        await foreach (var item in Handler().AskAsync(Input(question, sessionId), Ct))
             events.Add(item);
         return events;
     }
@@ -224,6 +347,8 @@ public sealed class AskQuestionHandlerTests
             new NoOpReranker(),
             _sources,
             _llm,
+            _chats,
+            TimeProvider.System,
             NullLogger<AskQuestionHandler>.Instance
         );
 
@@ -344,6 +469,35 @@ public sealed class AskQuestionHandlerTests
         {
             Requested.AddRange(childIdsBestFirst);
             return Task.FromResult(Sources);
+        }
+    }
+
+    private sealed class FakeChatStore : IChatStore
+    {
+        /// <summary>The chats this user has: anything else is unknown.</summary>
+        public Dictionary<Guid, IReadOnlyList<ChatTurn>> Histories { get; } = [];
+
+        public List<ChatExchange> Saved { get; } = [];
+        public Exception? Failure { get; set; }
+
+        public Task<IReadOnlyList<ChatTurn>?> LoadHistoryAsync(
+            Guid sessionId,
+            Guid userId,
+            int maxMessages,
+            CancellationToken cancellationToken
+        ) =>
+            Task.FromResult(
+                userId == User && Histories.TryGetValue(sessionId, out var turns) ? turns : null
+            );
+
+        public Task SaveAsync(ChatExchange exchange, CancellationToken cancellationToken)
+        {
+            // The answer fails to save, the costs-only retry after it does not.
+            if (Failure is not null && exchange.Answer is not null)
+                throw Failure;
+
+            Saved.Add(exchange);
+            return Task.CompletedTask;
         }
     }
 }

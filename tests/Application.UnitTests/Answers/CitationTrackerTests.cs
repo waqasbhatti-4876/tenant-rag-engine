@@ -39,4 +39,20 @@ public sealed class CitationTrackerTests
 
         Assert.Empty(tracker.Add("See [0], [9], [a] and [note]."));
     }
+
+    [Theory]
+    [InlineData("Revenue rose [1].", "Revenue rose [1].", 0)]
+    [InlineData("Revenue rose [9].", "Revenue rose.", 1)]
+    [InlineData("Revenue rose [1][9].", "Revenue rose [1].", 1)]
+    [InlineData("Revenue rose [1, 9].", "Revenue rose [1].", 1)]
+    [InlineData("Revenue rose [0, 9]. Costs fell [2].", "Revenue rose. Costs fell [2].", 2)]
+    [InlineData("[9] Revenue rose.", "Revenue rose.", 1)]
+    public void The_saved_answer_keeps_only_markers_that_point_to_a_source(
+        string answer,
+        string expected,
+        int removed
+    )
+    {
+        Assert.Equal((expected, removed), CitationTracker.RemoveInvalidMarkers(answer, 2));
+    }
 }

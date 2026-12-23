@@ -1,0 +1,7 @@
+namespace TenantRag.Application.Questions;
+
+/// <summary>One question, as the hub received it.</summary>
+/// <param name="UserId">From the validated token, never from the request.</param>
+/// <param name="SessionId">The chat to continue; null starts a new chat.</param>
+/// <param name="MessageId">The answer's id: the browser gets it with every event, and it is saved under it.</param>
+public sealed record AskInput(Guid UserId, Guid? SessionId, Guid MessageId, string? Text);

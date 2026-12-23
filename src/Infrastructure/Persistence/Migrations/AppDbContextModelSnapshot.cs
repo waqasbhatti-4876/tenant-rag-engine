@@ -25,6 +25,147 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "vector");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("TenantRag.Domain.Chat.ChatSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("title");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chat_sessions");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_chat_sessions_tenant_id");
+
+                    b.HasIndex("UserId", "CreatedAt")
+                        .HasDatabaseName("ix_chat_sessions_user_id_created_at");
+
+                    b.ToTable("chat_sessions", (string)null);
+                });
+
+            modelBuilder.Entity("TenantRag.Domain.Chat.Message", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("PromptVersion")
+                        .HasColumnType("text")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("RewrittenQuery")
+                        .HasColumnType("text")
+                        .HasColumnName("rewritten_query");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("role");
+
+                    b.Property<string>("Route")
+                        .HasColumnType("text")
+                        .HasColumnName("route");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_messages");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_messages_tenant_id");
+
+                    b.HasIndex("SessionId", "CreatedAt")
+                        .HasDatabaseName("ix_messages_session_id_created_at");
+
+                    b.ToTable("messages", (string)null);
+                });
+
+            modelBuilder.Entity("TenantRag.Domain.Chat.MessageCitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BoundingBoxes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("bboxes");
+
+                    b.Property<Guid?>("ChunkId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("chunk_id");
+
+                    b.Property<Guid?>("DocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("document_id");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("message_id");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("integer")
+                        .HasColumnName("ordinal");
+
+                    b.Property<int>("Page")
+                        .HasColumnType("integer")
+                        .HasColumnName("page");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_message_citations");
+
+                    b.HasIndex("ChunkId")
+                        .HasDatabaseName("ix_message_citations_chunk_id");
+
+                    b.HasIndex("DocumentId")
+                        .HasDatabaseName("ix_message_citations_document_id");
+
+                    b.HasIndex("MessageId")
+                        .HasDatabaseName("ix_message_citations_message_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_message_citations_tenant_id");
+
+                    b.ToTable("message_citations", (string)null);
+                });
+
             modelBuilder.Entity("TenantRag.Domain.Chunks.Chunk", b =>
                 {
                     b.Property<Guid>("Id")
@@ -283,6 +424,9 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_llm_calls");
 
+                    b.HasIndex("MessageId")
+                        .HasDatabaseName("ix_llm_calls_message_id");
+
                     b.HasIndex("TenantId", "CreatedAt")
                         .HasDatabaseName("ix_llm_calls_tenant_id_created_at");
 
@@ -344,6 +488,69 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("TenantRag.Domain.Chat.ChatSession", b =>
+                {
+                    b.HasOne("TenantRag.Domain.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_chat_sessions_tenants_tenant_id");
+
+                    b.HasOne("TenantRag.Domain.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_chat_sessions_users_user_id");
+                });
+
+            modelBuilder.Entity("TenantRag.Domain.Chat.Message", b =>
+                {
+                    b.HasOne("TenantRag.Domain.Chat.ChatSession", null)
+                        .WithMany()
+                        .HasForeignKey("SessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_messages_chat_sessions_session_id");
+
+                    b.HasOne("TenantRag.Domain.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_messages_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("TenantRag.Domain.Chat.MessageCitation", b =>
+                {
+                    b.HasOne("TenantRag.Domain.Chunks.Chunk", null)
+                        .WithMany()
+                        .HasForeignKey("ChunkId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_message_citations_chunks_chunk_id");
+
+                    b.HasOne("TenantRag.Domain.Documents.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_message_citations_documents_document_id");
+
+                    b.HasOne("TenantRag.Domain.Chat.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_citations_messages_message_id");
+
+                    b.HasOne("TenantRag.Domain.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_message_citations_tenants_tenant_id");
+                });
+
             modelBuilder.Entity("TenantRag.Domain.Chunks.Chunk", b =>
                 {
                     b.HasOne("TenantRag.Domain.Documents.Document", null)
@@ -379,6 +586,12 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("TenantRag.Domain.Usage.LlmCall", b =>
                 {
+                    b.HasOne("TenantRag.Domain.Chat.Message", null)
+                        .WithMany()
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_llm_calls_messages_message_id");
+
                     b.HasOne("TenantRag.Domain.Tenants.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")

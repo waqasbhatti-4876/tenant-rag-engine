@@ -3,9 +3,8 @@ using TenantRag.Application.Questions;
 
 namespace TenantRag.Api.Realtime;
 
-/// <summary>What the browser sends to Ask (05 §6.1).</summary>
-/// <param name="SessionId">The chat this question belongs to. Saved with the message (next step).</param>
-/// <param name="ClientMessageId">The browser's own id, so a retry is not answered twice (next step).</param>
+/// <param name="SessionId">The chat to continue; null starts a new one (its id comes back in "done").</param>
+/// <param name="ClientMessageId">The browser's own id, so a retry is not answered twice (with the chat UI, Week 3).</param>
 public sealed record AskRequest(string? Text, Guid? SessionId, Guid? ClientMessageId);
 
 /// <summary>
@@ -27,6 +26,7 @@ public sealed record AskEnvelope(string Type, Guid MessageId, int Seq, object Da
                 seq,
                 new DoneData(
                     messageId,
+                    done.SessionId,
                     showCost ? done.CostUsd : null,
                     done.Route.ToString().ToLowerInvariant()
                 )
@@ -35,5 +35,5 @@ public sealed record AskEnvelope(string Type, Guid MessageId, int Seq, object Da
             _ => throw new UnreachableException($"Unknown event {item.GetType().Name}."),
         };
 
-    private sealed record DoneData(Guid MessageId, decimal? CostUsd, string Route);
+    private sealed record DoneData(Guid MessageId, Guid SessionId, decimal? CostUsd, string Route);
 }

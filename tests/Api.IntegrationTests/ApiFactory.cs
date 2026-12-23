@@ -21,6 +21,7 @@ using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.Auth;
 using TenantRag.Infrastructure.Documents;
 using TenantRag.Infrastructure.IntegrationTests.Fixtures;
+using TenantRag.Infrastructure.Persistence;
 
 namespace TenantRag.Api.IntegrationTests;
 
@@ -74,6 +75,16 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         await using var migrator = _database.CreateMigrationContext();
         migrator.AddRange(entities);
         await migrator.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// Reads straight from the database as the migrator: RLS does not apply, but EF's tenant filter
+    /// does, so start each query with IgnoreQueryFilters().
+    /// </summary>
+    public async Task<T> QueryAsync<T>(Func<AppDbContext, Task<T>> query)
+    {
+        await using var migrator = _database.CreateMigrationContext();
+        return await query(migrator);
     }
 
     /// <summary>Creates a tenant with one user (password = <see cref="Password"/>) and returns both.</summary>

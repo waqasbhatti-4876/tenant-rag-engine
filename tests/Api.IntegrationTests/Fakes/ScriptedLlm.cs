@@ -17,6 +17,9 @@ public sealed class ScriptedLlm : ILlmClient
     /// <summary>Completes when a hanging answer was cancelled.</summary>
     public TaskCompletionSource Cancelled { get; private set; } = new();
 
+    /// <summary>What the last rewrite saw: the chat so far and the question.</summary>
+    public string? LastPlanMessage { get; private set; }
+
     public void Reset(IReadOnlyList<string> answer, bool hang = false)
     {
         Answer = answer;
@@ -31,6 +34,7 @@ public sealed class ScriptedLlm : ILlmClient
     )
         where T : class, new()
     {
+        LastPlanMessage = userMessage;
         var plan = new RouteAnswer
         {
             Route = QuestionRoute.Lookup,

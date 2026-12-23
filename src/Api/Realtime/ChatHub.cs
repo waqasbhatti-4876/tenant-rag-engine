@@ -46,12 +46,17 @@ public sealed class ChatHub : Hub
         var user = Context.User!;
         tenantContext.SetTenant(user.GetTenantId());
 
-        var messageId = Guid.CreateVersion7();
+        var input = new AskInput(
+            user.GetUserId(),
+            request.SessionId,
+            Guid.CreateVersion7(),
+            request.Text
+        );
         var showCost = Policies.TenantAdminRoles.Any(user.IsInRole);
         var seq = 0;
-        await foreach (var item in handler.AskAsync(request.Text, cancellationToken))
+        await foreach (var item in handler.AskAsync(input, cancellationToken))
         {
-            yield return AskEnvelope.From(item, messageId, ++seq, showCost);
+            yield return AskEnvelope.From(item, input.MessageId, ++seq, showCost);
         }
     }
 }

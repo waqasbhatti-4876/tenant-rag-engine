@@ -20,9 +20,10 @@ public sealed record AskToken(string Text) : AskEvent;
 /// <summary>The answer cited this source for the first time.</summary>
 public sealed record AskCitation(Citation Citation) : AskEvent;
 
-/// <summary>The answer is complete. Always the last event, unless there was an error.</summary>
+/// <summary>The answer is complete and saved. Always the last event, unless there was an error.</summary>
+/// <param name="SessionId">The chat the answer was saved in: the browser sends it with the next question.</param>
 /// <param name="CostUsd">Everything this question cost: plan, query embedding and answer.</param>
-public sealed record AskDone(decimal CostUsd, QuestionRoute Route) : AskEvent;
+public sealed record AskDone(Guid SessionId, decimal CostUsd, QuestionRoute Route) : AskEvent;
 
 /// <summary>The answer stopped. The message is safe to show: it never contains exception details.</summary>
 public sealed record AskError(string Code, string Message) : AskEvent

@@ -1,19 +1,21 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Text;
 using System.Threading.Channels;
-
 using Microsoft.Extensions.Logging;
-
 using TenantRag.Application.Answers;
+using TenantRag.Application.Chat;
 using TenantRag.Application.Ingestion;
 using TenantRag.Application.Llm;
 using TenantRag.Application.Retrieval;
+using TenantRag.Domain.Usage;
 
 namespace TenantRag.Application.Questions;
 
 /// <summary>
-/// Answers one question, start to end (04 §1): plan → embed → search → rerank → sources → streamed answer.
-/// Plain C#, no agent framework: the flow is fixed (04 §9). The tenant comes from the scope, as everywhere.
+/// Answers one question, start to end (04 §1): history → plan → embed → search → rerank → sources →
+/// streamed answer → save. Plain C#, no agent framework: the flow is fixed (04 §9).
+/// The tenant comes from the scope, as everywhere.
 /// </summary>
 public sealed class AskQuestionHandler(
     QuestionPlanner planner,
@@ -22,6 +24,8 @@ public sealed class AskQuestionHandler(
     IReranker reranker,
     ISourceLoader sourceLoader,
     ILlmClient llm,
+    IChatStore chats,
+    TimeProvider timeProvider,
     ILogger<AskQuestionHandler> logger
 )
 {
@@ -37,6 +41,10 @@ public sealed class AskQuestionHandler(
     public const string ChatReply =
         "Hi! Ask me anything about your documents. Every answer comes with its sources, so you can check it.";
 
+    /// <summary>The model declined or wrote nothing: say so, instead of an empty answer.</summary>
+    public const string NoAnswer =
+        "I can't answer this question. Please try asking it another way.";
+
     public const string TelemetrySourceName = "TenantRag.Questions";
     private static readonly ActivitySource Telemetry = new(TelemetrySourceName);
 
@@ -45,11 +53,11 @@ public sealed class AskQuestionHandler(
     /// including the Claude call, so no more tokens are billed.
     /// </summary>
     public async IAsyncEnumerable<AskEvent> AskAsync(
-        string? question,
+        AskInput input,
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
-        question = question?.Trim();
+        var question = input.Text?.Trim();
         if (string.IsNullOrEmpty(question) || question.Length > MaxQuestionLength)
         {
             yield return new AskError(
@@ -65,7 +73,8 @@ public sealed class AskQuestionHandler(
             new UnboundedChannelOptions { SingleReader = true, SingleWriter = true }
         );
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var work = RunAsync(question, events.Writer, stop.Token);
+        var run = new Run(input, question, timeProvider.GetUtcNow());
+        var work = RunAsync(run, events.Writer, stop.Token);
 
         try
         {
@@ -85,14 +94,14 @@ public sealed class AskQuestionHandler(
 
     /// <summary>Never throws: a failure becomes an <see cref="AskError"/> event.</summary>
     private async Task RunAsync(
-        string question,
+        Run run,
         ChannelWriter<AskEvent> events,
         CancellationToken cancellationToken
     )
     {
         try
         {
-            await AnswerAsync(question, events, cancellationToken);
+            await AnswerAsync(run, events, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -100,7 +109,7 @@ public sealed class AskQuestionHandler(
         }
         catch (LlmUnavailableException ex)
         {
-            logger.LogWarning(ex, "Claude is not available, the answer stopped.");
+            logger.LogWarning(ex, "Claude is not available, the answer stopped");
             events.TryWrite(
                 new AskError(
                     AskError.Internal,
@@ -117,12 +126,14 @@ public sealed class AskQuestionHandler(
         }
         finally
         {
+            if (!run.Saved)
+                await SaveCostsOnlyAsync(run);
             events.TryComplete();
         }
     }
 
     private async Task AnswerAsync(
-        string question,
+        Run run,
         ChannelWriter<AskEvent> events,
         CancellationToken cancellationToken
     )
@@ -131,7 +142,6 @@ public sealed class AskQuestionHandler(
         using var activity = Telemetry.StartActivity("ask");
         var started = Stopwatch.GetTimestamp();
         var firstToken = true;
-        var cost = 0m;
 
         void Send(AskEvent item)
         {
@@ -144,39 +154,83 @@ public sealed class AskQuestionHandler(
                 );
             }
 
-            events.TryWrite(item); // unfounded: always succeeds
+            events.TryWrite(item); // unbounded: always succeeds
         }
 
-        void Finish(QuestionRoute route, int sources)
+        // Saved before "done", so the browser can rely on the answer being there (04 §6).
+        async Task FinishAsync(
+            QuestionPlan plan,
+            string text,
+            string? promptVersion,
+            IReadOnlyList<Source> cited,
+            int sources
+        )
         {
+            var answer = new ChatAnswer(
+                run.Input.MessageId,
+                text,
+                plan.StandaloneQuery,
+                plan.Route,
+                promptVersion,
+                cited,
+                timeProvider.GetUtcNow()
+            );
+            await chats.SaveAsync(run.ToExchange(answer), cancellationToken);
+            run.Saved = true;
+
+            var cost = run.Cost;
             activity?.SetTag("ask.sources", sources);
+            activity?.SetTag("ask.cited", cited.Count);
             activity?.SetTag("ask.cost_usd", (double)cost);
             logger.LogInformation(
-                "Answered a {Route} question with {Sources} sources for ${Cost}",
-                route,
+                "Answered a {Route} question with {Sources} sources ({Cited} cited) for ${Cost}",
+                plan.Route,
                 sources,
+                cited.Count,
                 cost
             );
-            Send(new AskDone(cost, route));
+            Send(new AskDone(run.SessionId, cost, plan.Route));
+        }
+
+        // 0. A follow-up: the last messages of the chat help the rewrite ("and in 2023?").
+        IReadOnlyList<ChatTurn> history = [];
+        if (run.Input.SessionId is { } sessionId)
+        {
+            var earlier = await chats.LoadHistoryAsync(
+                sessionId,
+                run.Input.UserId,
+                QuestionPlanner.MaxTurns,
+                cancellationToken
+            );
+            if (earlier is null)
+            {
+                // Unknown, deleted or someone else's: the same answer for all three.
+                Send(new AskError(AskError.InvalidRequest, "This chat does not exist."));
+                run.Saved = true; // nothing to save
+                return;
+            }
+
+            history = earlier;
         }
 
         // 1. Rewrite + route (Haiku). Falls back to the question as typed by itself.
         Send(new AskStep(AskStep.Rewriting));
-        var (plan, planUsage) = await planner.PlanAsync(question, [], cancellationToken);
-        cost += planUsage?.CostUsd ?? 0m;
+        var (plan, planUsage) = await planner.PlanAsync(run.Question, history, cancellationToken);
+        if (planUsage is not null)
+            run.Calls.Add(new ModelCall(LlmPurpose.Route, planUsage)); // one call rewrites and routes
         activity?.SetTag("ask.route", plan.Route.ToString());
+        activity?.SetTag("ask.history", history.Count);
 
         if (plan.Route == QuestionRoute.Chat)
         {
             Send(new AskToken(ChatReply));
-            Finish(plan.Route, 0);
+            await FinishAsync(plan, ChatReply, null, [], 0);
             return;
         }
 
         // 2. Hybrid search, once per query.
         Send(new AskStep(AskStep.Searching));
-        var (candidates, embedCost) = await SearchAsync(plan.Searches, cancellationToken);
-        cost += embedCost;
+        var candidates = await SearchAsync(run, plan.Searches, cancellationToken);
         activity?.SetTag("ask.candidates", candidates.Count);
 
         // 3-4. Rerank, then the parents of the best children become the numbered sources.
@@ -197,13 +251,15 @@ public sealed class AskQuestionHandler(
         {
             // Nothing to read: say so without paying for an answer.
             Send(new AskToken(AnswerPrompt.NotFound));
-            Finish(plan.Route, 0);
+            await FinishAsync(plan, AnswerPrompt.NotFound, null, [], 0);
             return;
         }
 
         // 5-6. The answer (Sonnet), streamed; each source is sent the first time it is cited.
         Send(new AskStep(AskStep.Answering));
         var citations = new CitationTracker(sources.Count);
+        var cited = new List<Source>();
+        var text = new StringBuilder();
         await foreach (
             var item in llm.StreamAnswerAsync(
                 AnswerPrompt.System,
@@ -214,35 +270,81 @@ public sealed class AskQuestionHandler(
         {
             switch (item)
             {
-                case LlmText text:
-                    Send(new AskToken(text.Text));
-                    foreach (var n in citations.Add(text.Text))
+                case LlmText piece:
+                    text.Append(piece.Text);
+                    Send(new AskToken(piece.Text));
+                    foreach (var n in citations.Add(piece.Text))
+                    {
+                        cited.Add(sources[n - 1]);
                         Send(new AskCitation(Citation.From(sources[n - 1])));
+                    }
                     break;
 
                 case LlmFinished finished:
-                    cost += finished.Usage.CostUsd;
+                    run.Calls.Add(new ModelCall(LlmPurpose.Answer, finished.Usage));
                     if (!finished.Complete)
                         logger.LogWarning("The answer was cut off or declined by the model");
                     break;
             }
         }
 
-        Finish(plan.Route, sources.Count);
+        // 6. Check the citations of the whole answer (04 §6).
+        var (answer, removed) = CitationTracker.RemoveInvalidMarkers(
+            text.ToString(),
+            sources.Count
+        );
+        if (removed > 0)
+        {
+            logger.LogWarning("Removed {Count} citations that point to no source", removed);
+            activity?.SetTag("ask.invalid_citations", removed);
+        }
+
+        if (answer.Length == 0)
+        {
+            Send(new AskToken(NoAnswer));
+            answer = NoAnswer;
+        }
+        else if (
+            cited.Count == 0
+            && !answer.StartsWith(AnswerPrompt.NotFound, StringComparison.Ordinal)
+        )
+        {
+            // An answer without a single source cannot be checked: the judge looks at these first (Week 4).
+            logger.LogWarning("The answer cites no source");
+            activity?.SetTag("ask.uncited", true);
+        }
+
+        await FinishAsync(plan, answer, AnswerPrompt.Version, cited, sources.Count);
     }
 
     /// <summary>
     /// One embedding request for all queries, then one search per query. The searches run one after
     /// another: they share this request's database connection, and each takes only tens of milliseconds.
     /// </summary>
-    private async Task<(IReadOnlyList<SearchHit> Hits, decimal Cost)> SearchAsync(
+    private async Task<IReadOnlyList<SearchHit>> SearchAsync(
+        Run run,
         IReadOnlyList<string> queries,
         CancellationToken cancellationToken
     )
     {
+        var started = timeProvider.GetTimestamp();
         var vectors = await embeddings.EmbedAsync(queries, cancellationToken);
-        var perQuery = Candidates / queries.Count; // 30, or 15 / 10 per side of a comparison
+        run.Calls.Add(
+            new ModelCall(
+                LlmPurpose.EmbedQuery,
+                new LlmUsage(
+                    embeddings.Model,
+                    vectors.Tokens,
+                    0,
+                    0,
+                    0,
+                    vectors.CostUsd,
+                    (int)timeProvider.GetElapsedTime(started).TotalMilliseconds
+                )
+            )
+        );
 
+        var perQuery = Candidates / queries.Count; // 30, or 15 / 10 per side of a comparison
         var hits = new List<SearchHit>();
         var seen = new HashSet<Guid>();
         for (var i = 0; i < queries.Count; i++)
@@ -262,6 +364,42 @@ public sealed class AskQuestionHandler(
             }
         }
 
-        return (hits, vectors.CostUsd);
+        return hits;
+    }
+
+    /// <summary>
+    /// Stopped or failed: the calls that finished were billed, so they still count towards the
+    /// tenant's budget. Never throws, and runs even after Stop (the request is still open).
+    /// </summary>
+    private async Task SaveCostsOnlyAsync(Run run)
+    {
+        if (run.Calls.Count == 0)
+            return;
+
+        try
+        {
+            await chats.SaveAsync(run.ToExchange(answer: null), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Saving the cost of an unfinished answer failed");
+        }
+    }
+
+    /// <summary>What one question has produced so far.</summary>
+    private sealed class Run(AskInput input, string question, DateTimeOffset askedAt)
+    {
+        public AskInput Input { get; } = input;
+        public string Question { get; } = question;
+
+        /// <summary>A new chat gets its id now, so "done" can tell the browser.</summary>
+        public Guid SessionId { get; } = input.SessionId ?? Guid.CreateVersion7();
+
+        public List<ModelCall> Calls { get; } = [];
+        public bool Saved { get; set; }
+        public decimal Cost => Calls.Sum(c => c.Usage.CostUsd);
+
+        public ChatExchange ToExchange(ChatAnswer? answer) =>
+            new(SessionId, Input.SessionId is null, Input.UserId, Question, askedAt, answer, Calls);
     }
 }
