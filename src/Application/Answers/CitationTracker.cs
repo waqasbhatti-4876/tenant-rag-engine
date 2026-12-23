@@ -10,7 +10,7 @@ namespace TenantRag.Application.Answers;
 public sealed partial class CitationTracker(int sourceCount)
 {
     /// <summary>Longer than any real marker: "[1, 2, 3]" is 9 characters.</summary>
-    private const int MaxMArkerLength = 16;
+    private const int MaxMarkerLength = 16;
 
     private readonly HashSet<int> _cited = [];
     private string _unfinished = "";
@@ -40,7 +40,7 @@ public sealed partial class CitationTracker(int sourceCount)
         // Keep a marker that is not closed yet ("[1" or "[") for the next piece.
         var open = text.LastIndexOf('[');
         _unfinished =
-            open >= 0 && text.IndexOf(']', open) < 0 && text.Length - open <= MaxMArkerLength
+            open >= 0 && text.IndexOf(']', open) < 0 && text.Length - open <= MaxMarkerLength
                 ? text[open..]
                 : "";
 

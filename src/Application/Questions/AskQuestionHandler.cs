@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+
 using Microsoft.Extensions.Logging;
+
 using TenantRag.Application.Answers;
 using TenantRag.Application.Ingestion;
 using TenantRag.Application.Llm;
@@ -125,7 +127,7 @@ public sealed class AskQuestionHandler(
         CancellationToken cancellationToken
     )
     {
-        // Ids and counts only, never the questioon or the answer (08 T9).
+        // Ids and counts only, never the question or the answer (08 T9).
         using var activity = Telemetry.StartActivity("ask");
         var started = Stopwatch.GetTimestamp();
         var firstToken = true;
@@ -142,7 +144,7 @@ public sealed class AskQuestionHandler(
                 );
             }
 
-            events.TryWrite(item); // undounded: always succeeds
+            events.TryWrite(item); // unfounded: always succeeds
         }
 
         void Finish(QuestionRoute route, int sources)
@@ -239,7 +241,7 @@ public sealed class AskQuestionHandler(
     )
     {
         var vectors = await embeddings.EmbedAsync(queries, cancellationToken);
-        var perQuery = Candidates / queries.Count; // 30, or 15 / 10 per side of a comparsion
+        var perQuery = Candidates / queries.Count; // 30, or 15 / 10 per side of a comparison
 
         var hits = new List<SearchHit>();
         var seen = new HashSet<Guid>();
