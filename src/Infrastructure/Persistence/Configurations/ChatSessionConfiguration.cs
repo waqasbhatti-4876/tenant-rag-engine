@@ -14,7 +14,7 @@ internal sealed class ChatSessionConfiguration : IEntityTypeConfiguration<ChatSe
         builder.Property(s => s.Id).ValueGeneratedNever();
         builder.Property(s => s.Title).HasMaxLength(ChatSession.MaxTitleLength);
 
-        // "My chats, newest first" (05 $5)
+        // "My chats, newest first" (05 §5)
         builder.HasIndex(s => new { s.UserId, s.CreatedAt });
 
         builder

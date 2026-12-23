@@ -1,5 +1,7 @@
 using TenantRag.Domain.Chat;
 
+namespace TenantRag.Domain.UnitTests.Chat;
+
 public sealed class ChatTests
 {
     private static readonly DateTimeOffset Now = new(2026, 1, 1, 12, 0, 0, TimeSpan.Zero);

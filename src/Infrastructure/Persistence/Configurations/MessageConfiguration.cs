@@ -13,7 +13,7 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(m => m.Id).ValueGeneratedNever();
         builder.Property(m => m.Role).HasConversion<string>();
 
-        // Load a conversation in order (02 $5).
+        // Load a conversation in order (02 §5).
         builder.HasIndex(m => new { m.SessionId, m.CreatedAt });
 
         builder

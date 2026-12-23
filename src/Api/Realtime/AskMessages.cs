@@ -3,6 +3,7 @@ using TenantRag.Application.Questions;
 
 namespace TenantRag.Api.Realtime;
 
+/// <summary>What the browser sends to Ask (05 §6.1).</summary>
 /// <param name="SessionId">The chat to continue; null starts a new one (its id comes back in "done").</param>
 /// <param name="ClientMessageId">The browser's own id, so a retry is not answered twice (with the chat UI, Week 3).</param>
 public sealed record AskRequest(string? Text, Guid? SessionId, Guid? ClientMessageId);

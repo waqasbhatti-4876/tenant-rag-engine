@@ -48,7 +48,7 @@ public sealed class ChatSession : Entity, ITenantOwned
             ' ',
             question.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
         );
-        if (title.Length < MaxTitleLength)
+        if (title.Length <= MaxTitleLength)
             return title;
         var cut = title[..(MaxTitleLength - 1)];
         var lastSpace = cut.LastIndexOf(' ');
