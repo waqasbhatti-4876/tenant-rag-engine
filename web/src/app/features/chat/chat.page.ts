@@ -1,11 +1,11 @@
 import {
-    ChangeDetectionStrategy,
-    Component,
-    effect,
-    inject,
-    input,
-    signal,
-    untracked,
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
 } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import type { ChatSessionSummary, SavedCitation } from '../../core/api/api-types';
@@ -16,25 +16,25 @@ import { type ChatEntry, ChatStore } from './chat.store';
 
 /** The checklist while an answer is on its way (06 §4). */
 export const answerSteps: { name: AskStepName; label: string }[] = [
-    { name: 'rewriting', label: 'Rewriting' },
-    { name: 'searching', label: 'Searching' },
-    { name: 'reranking', label: 'Reranking' },
-    { name: 'answering', label: 'Answering' },
+  { name: 'rewriting', label: 'Rewriting' },
+  { name: 'searching', label: 'Searching' },
+  { name: 'reranking', label: 'Reranking' },
+  { name: 'answering', label: 'Answering' },
 ];
 
 /** "report.pdf, page 4", or "Source removed" when its document was deleted. */
 export function sourceLabel(citation: SavedCitation): string {
-    return citation.documentId === null
-        ? 'Source removed'
-        : `${citation.fileName}, page ${citation.page}`;
+  return citation.documentId === null
+    ? 'Source removed'
+    : `${citation.fileName}, page ${citation.page}`;
 }
 
 @Component({
-    selector: 'app-chat-page',
-    imports: [RouterLink, RouterLinkActive, Alert, Button, Input, Spinner, TypedText],
-    providers: [ChatStore],
-    changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `
+  selector: 'app-chat-page',
+  imports: [RouterLink, RouterLinkActive, Alert, Button, Input, Spinner, TypedText],
+  providers: [ChatStore],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
     <div class="grid gap-6 lg:grid-cols-[16rem_1fr]">
       <aside class="flex flex-col gap-3" aria-label="Your chats">
         <button uiButton variant="secondary" routerLink="/chat">+ New chat</button>
@@ -93,7 +93,7 @@ export function sourceLabel(citation: SavedCitation): string {
                   </ul>
                 }
 
-                                <!-- Typed out only for an answer asked here; a saved one shows at once. -->
+                <!-- Typed out only for an answer asked here; a saved one shows at once. -->
                 <ui-typed-text
                   class="block text-ink"
                   [text]="entry.content"
@@ -172,64 +172,64 @@ export function sourceLabel(citation: SavedCitation): string {
   `,
 })
 export class ChatPage {
-    /** From the route /chat/:sessionId; none for a new chat. */
-    readonly sessionId = input<string>();
+  /** From the route /chat/:sessionId; none for a new chat. */
+  readonly sessionId = input<string>();
 
-    protected readonly store = inject(ChatStore);
-    private readonly router = inject(Router);
-    protected readonly connection = inject(RealtimeService).state;
-    protected readonly question = signal('');
-    protected readonly steps = answerSteps;
-    protected readonly sourceLabel = sourceLabel;
+  protected readonly store = inject(ChatStore);
+  private readonly router = inject(Router);
+  protected readonly connection = inject(RealtimeService).state;
+  protected readonly question = signal('');
+  protected readonly steps = answerSteps;
+  protected readonly sourceLabel = sourceLabel;
 
-    constructor() {
-        void this.store.loadSessions();
+  constructor() {
+    void this.store.loadSessions();
 
-        // The address decides which chat is open.
-        effect(() => {
-            const id = this.sessionId() ?? null;
-            untracked(() => void this.store.open(id));
-        });
+    // The address decides which chat is open.
+    effect(() => {
+      const id = this.sessionId() ?? null;
+      untracked(() => void this.store.open(id));
+    });
 
-        // A new chat got its id with its first answer: put it in the address, without loading it again.
-        effect(() => {
-            const id = this.store.sessionId();
-            if (id !== null && untracked(this.sessionId) !== id) {
-                void this.router.navigate(['/chat', id], { replaceUrl: true });
-            }
-        });
+    // A new chat got its id with its first answer: put it in the address, without loading it again.
+    effect(() => {
+      const id = this.store.sessionId();
+      if (id !== null && untracked(this.sessionId) !== id) {
+        void this.router.navigate(['/chat', id], { replaceUrl: true });
+      }
+    });
+  }
+
+  protected canSend(): boolean {
+    return this.question().trim() !== '' && this.connection() === 'live' && !this.store.loading();
+  }
+
+  /** Also on Enter: keydown.enter fires only without Shift, so Shift+Enter still makes a new line. */
+  protected send(event: Event): void {
+    event.preventDefault();
+    if (!this.canSend()) {
+      return;
     }
+    this.store.ask(this.question());
+    this.question.set('');
+  }
 
-    protected canSend(): boolean {
-        return this.question().trim() !== '' && this.connection() === 'live' && !this.store.loading();
+  /** ✓ done, ● the step now running, ○ still to come. */
+  protected stepMark(entry: ChatEntry, step: AskStepName): string {
+    const done = entry.steps ?? [];
+    if (!done.includes(step)) {
+      return '○';
     }
+    return done.at(-1) === step ? '●' : '✓';
+  }
 
-    /** Also on Enter: keydown.enter fires only without Shift, so Shift+Enter still makes a new line. */
-    protected send(event: Event): void {
-        event.preventDefault();
-        if (!this.canSend()) {
-            return;
-        }
-        this.store.ask(this.question());
-        this.question.set('');
+  protected async confirmDelete(session: ChatSessionSummary): Promise<void> {
+    if (!confirm(`Delete the chat "${session.title}"? This cannot be undone.`)) {
+      return;
     }
-
-    /** ✓ done, ● the step now running, ○ still to come. */
-    protected stepMark(entry: ChatEntry, step: AskStepName): string {
-        const done = entry.steps ?? [];
-        if (!done.includes(step)) {
-            return '○';
-        }
-        return done.at(-1) === step ? '●' : '✓';
+    const deleted = await this.store.remove(session.id);
+    if (deleted && this.store.sessionId() === session.id) {
+      await this.router.navigate(['/chat']);
     }
-
-    protected async confirmDelete(session: ChatSessionSummary): Promise<void> {
-        if (!confirm(`Delete the chat "${session.title}"? This cannot be undone.`)) {
-            return;
-        }
-        const deleted = await this.store.remove(session.id);
-        if (deleted && this.store.sessionId() === session.id) {
-            await this.router.navigate(['/chat']);
-        }
-    }
+  }
 }

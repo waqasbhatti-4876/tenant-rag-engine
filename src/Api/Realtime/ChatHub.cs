@@ -1,9 +1,7 @@
 using System.Runtime.CompilerServices;
-
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
-
 using TenantRag.Api.Auth;
 using TenantRag.Api.RateLimiting;
 using TenantRag.Application.Questions;
