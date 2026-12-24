@@ -1,0 +1,65 @@
+using System.Text.Json;
+
+namespace TenantRag.Api.IntegrationTests.OpenApi;
+
+/// <summary>
+/// The Angular app's API types are generated from this document (06 §1), so it must name every
+/// response body, and numbers must be plain numbers (not "number | string").
+/// </summary>
+public sealed class OpenApiDocumentTests(ApiFactory api) : IClassFixture<ApiFactory>
+{
+    [Theory]
+    [InlineData("/api/v1/auth/login", "post", "200", "LoginResponse")]
+    [InlineData("/api/v1/auth/me", "get", "200", "UserResponse")]
+    [InlineData("/api/v1/documents", "get", "200", "DocumentPage")]
+    [InlineData("/api/v1/documents", "post", "202", "UploadResponse")]
+    public async Task Each_endpoint_names_its_response(
+        string path,
+        string method,
+        string status,
+        string schema
+    )
+    {
+        var document = await GetDocumentAsync();
+
+        var reference = document
+            .GetProperty("paths")
+            .GetProperty(path)
+            .GetProperty(method)
+            .GetProperty("responses")
+            .GetProperty(status)
+            .GetProperty("content")
+            .GetProperty("application/json")
+            .GetProperty("schema")
+            .GetProperty("$ref")
+            .GetString();
+
+        Assert.Equal($"#/components/schemas/{schema}", reference);
+    }
+
+    [Fact]
+    public async Task Numbers_are_numbers()
+    {
+        var document = await GetDocumentAsync();
+
+        var expiresIn = document
+            .GetProperty("components")
+            .GetProperty("schemas")
+            .GetProperty("LoginResponse")
+            .GetProperty("properties")
+            .GetProperty("expiresIn")
+            .GetProperty("type");
+
+        Assert.Equal("integer", expiresIn.GetString());
+    }
+
+    private async Task<JsonElement> GetDocumentAsync()
+    {
+        using var client = api.CreateClient();
+        var json = await client.GetStringAsync(
+            "/openapi/v1.json",
+            TestContext.Current.CancellationToken
+        );
+        return JsonDocument.Parse(json).RootElement;
+    }
+}

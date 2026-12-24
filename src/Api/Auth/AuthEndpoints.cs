@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Claims;
+using Microsoft.AspNetCore.Http.HttpResults;
 using TenantRag.Api.RateLimiting;
 using TenantRag.Application.Auth;
 
@@ -11,13 +12,21 @@ public static class AuthEndpoints
     {
         var group = routes.MapGroup("/auth").WithTags("Auth");
 
-        group.MapPost("/login", LoginAsync).AllowAnonymous();
+        // Typed results put the response types in the OpenAPI document (and the Angular types made
+        // from it); error responses are listed by hand, as their status is only known at run time.
+        group
+            .MapPost("/login", LoginAsync)
+            .AllowAnonymous()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
         group.MapGet("/me", MeAsync);
 
         return routes;
     }
 
-    private static async Task<IResult> LoginAsync(
+    private static async Task<
+        Results<Ok<LoginResponse>, ValidationProblem, ProblemHttpResult>
+    > LoginAsync(
         LoginRequest request,
         HttpContext httpContext,
         RateLimits rateLimits,
@@ -28,7 +37,7 @@ public static class AuthEndpoints
     {
         if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
         {
-            return Results.ValidationProblem(
+            return TypedResults.ValidationProblem(
                 new Dictionary<string, string[]>
                 {
                     ["credentials"] = ["Email and password are required."],
@@ -44,7 +53,7 @@ public static class AuthEndpoints
             httpContext.Response.Headers.RetryAfter = RateLimits.RetryAfterSeconds.ToString(
                 CultureInfo.InvariantCulture
             );
-            return Results.Problem(
+            return TypedResults.Problem(
                 title: "Too many login attempts",
                 detail: "Wait a minute, then try again.",
                 statusCode: StatusCodes.Status429TooManyRequests,
@@ -56,7 +65,7 @@ public static class AuthEndpoints
         if (user is null)
         {
             // Same answer for unknown email, wrong password and locked account: don't help an attacker.
-            return Results.Problem(
+            return TypedResults.Problem(
                 title: "Invalid email or password",
                 statusCode: StatusCodes.Status401Unauthorized,
                 extensions: new Dictionary<string, object?> { ["code"] = "invalid_credentials" }
@@ -64,10 +73,10 @@ public static class AuthEndpoints
         }
 
         var (token, expiresIn) = tokenIssuer.Issue(user);
-        return Results.Ok(new LoginResponse(token, expiresIn, UserResponse.From(user)));
+        return TypedResults.Ok(new LoginResponse(token, expiresIn, UserResponse.From(user)));
     }
 
-    private static async Task<IResult> MeAsync(
+    private static async Task<Results<Ok<UserResponse>, UnauthorizedHttpResult>> MeAsync(
         ClaimsPrincipal principal,
         IAuthService authService,
         CancellationToken cancellationToken
@@ -75,11 +84,13 @@ public static class AuthEndpoints
     {
         if (!Guid.TryParse(principal.FindFirst(TenantClaimTypes.UserId)?.Value, out var userId))
         {
-            return Results.Unauthorized();
+            return TypedResults.Unauthorized();
         }
 
         var user = await authService.GetUserAsync(userId, cancellationToken);
-        return user is null ? Results.Unauthorized() : Results.Ok(UserResponse.From(user));
+        return user is null
+            ? TypedResults.Unauthorized()
+            : TypedResults.Ok(UserResponse.From(user));
     }
 }
 

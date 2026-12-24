@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Http.HttpResults;
+using OpenTelemetry.Trace;
 using TenantRag.Api.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Domain.Documents;
@@ -21,16 +23,24 @@ public static class DocumentEndpoints
                 new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(
                     DocumentService.MaxSizeBytes + 1024 * 1024
                 )
-            );
+            )
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType);
 
         group.MapGet("/", ListAsync);
 
-        group.MapPost("/{id:guid}/retry", RetryAsync).RequireAuthorization(Policies.TenantAdmin);
+        group
+            .MapPost("/{id:guid}/retry", RetryAsync)
+            .RequireAuthorization(Policies.TenantAdmin)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
 
         return routes;
     }
 
-    private static async Task<IResult> UploadAsync(
+    private static async Task<Results<Accepted<UploadResponse>, ProblemHttpResult>> UploadAsync(
         IFormFile? file,
         ClaimsPrincipal principal,
         IDocumentService document,
@@ -59,7 +69,7 @@ public static class DocumentEndpoints
 
         return result.Outcome switch
         {
-            UploadOutcome.Accepted => Results.Accepted(
+            UploadOutcome.Accepted => TypedResults.Accepted(
                 $"/api/v1/documents/{result.DocumentId}",
                 new UploadResponse(result.DocumentId!.Value, DocumentStatus.Uploaded)
             ),
@@ -86,7 +96,7 @@ public static class DocumentEndpoints
         };
     }
 
-    private static async Task<IResult> ListAsync(
+    private static async Task<Ok<DocumentPage>> ListAsync(
         IDocumentService documents,
         CancellationToken cancellationToken,
         DocumentStatus? status = null,
@@ -98,10 +108,10 @@ public static class DocumentEndpoints
         pageSize = Math.Clamp(pageSize, 1, 100);
 
         var result = await documents.ListAsync(status, page, pageSize, cancellationToken);
-        return Results.Ok(result);
+        return TypedResults.Ok(result);
     }
 
-    private static async Task<IResult> RetryAsync(
+    private static async Task<Results<Accepted, ProblemHttpResult>> RetryAsync(
         Guid id,
         IDocumentService documents,
         CancellationToken cancellationToken
@@ -109,7 +119,7 @@ public static class DocumentEndpoints
     {
         return await documents.RetryAsync(id, cancellationToken) switch
         {
-            RetryOutcome.Accepted => Results.Accepted($"/api/v1/documents/{id}"),
+            RetryOutcome.Accepted => TypedResults.Accepted($"/api/v1/documents/{id}"),
             RetryOutcome.NotFound => Problem(
                 StatusCodes.Status404NotFound,
                 "Document not found",
@@ -126,7 +136,7 @@ public static class DocumentEndpoints
         };
     }
 
-    private static IResult Problem(
+    private static ProblemHttpResult Problem(
         int status,
         string title,
         string code,
@@ -136,7 +146,7 @@ public static class DocumentEndpoints
     {
         var extensions = extra ?? [];
         extensions["code"] = code;
-        return Results.Problem(
+        return TypedResults.Problem(
             title: title,
             statusCode: status,
             detail: detail,

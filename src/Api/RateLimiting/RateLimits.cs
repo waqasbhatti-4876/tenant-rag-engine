@@ -1,5 +1,4 @@
 using System.Threading.RateLimiting;
-
 using Microsoft.Extensions.Options;
 
 namespace TenantRag.Api.RateLimiting;
@@ -43,6 +42,7 @@ public sealed class RateLimits : IDisposable
             )
         );
     }
+
     /// <summary>One login attempt, successful or not, counted per email and IP address (08 T6).</summary>
     public bool TryLogin(string? ipAddress, string email) =>
         TryAcquire(_logins, $"{ipAddress}|{email.Trim().ToLowerInvariant()}");
