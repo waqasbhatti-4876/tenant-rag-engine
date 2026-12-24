@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+
 using TenantRag.Application.Auth;
 using TenantRag.Application.Tenancy;
 using TenantRag.Infrastructure.Persistence;
@@ -27,6 +28,7 @@ public sealed class AuthService(
         CancellationToken cancellationToken
     )
     {
+        // 1. Find the user across all tenants (the only cross-tenant read, via the SECURITY DEFINER function).
         var row = await FindUserAsync(email, cancellationToken);
 
         if (row is null)
