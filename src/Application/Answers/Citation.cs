@@ -20,10 +20,6 @@ public sealed record Citation(
     public static Citation From(Source source)
     {
         var boxes = source.Matches.SelectMany(m => m.BoundingBoxes).ToList();
-        var snippet =
-            source.Text.Length <= SnippetLength
-                ? source.Text
-                : source.Text[..SnippetLength].TrimEnd() + "…";
 
         return new Citation(
             source.Number,
@@ -31,7 +27,13 @@ public sealed record Citation(
             source.DocumentName,
             boxes.Count > 0 ? boxes[0].Page : source.PageStart,
             boxes,
-            snippet
+            SnippetOf(source.Text)
         );
     }
+
+    /// <summary>The start of a section, as shown on hover. Also used when a saved chat is loaded again.</summary>
+    public static string SnippetOf(string sectionText) =>
+        sectionText.Length <= SnippetLength
+            ? sectionText
+            : sectionText[..SnippetLength].TrimEnd() + "…";
 }

@@ -61,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<IHybridSearch, HybridSearch>();
         services.AddScoped<ISourceLoader, SourceLoader>();
         services.AddScoped<IChatStore, ChatStore>();
+        services.AddScoped<IChatSessions, ChatSessions>();
         services.AddScoped<ITenantBudget, TenantBudget>();
 
         return services;

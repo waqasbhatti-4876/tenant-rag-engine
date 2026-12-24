@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using TenantRag.Api.Auth;
+using TenantRag.Api.Chat;
 using TenantRag.Api.Documents;
 using TenantRag.Api.Health;
 using TenantRag.Api.RateLimiting;
@@ -153,6 +154,7 @@ app.MapHealthChecks(
 var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
 api.MapDocumentEndpoints();
+api.MapChatEndpoints();
 app.MapHub<ChatHub>(ChatHub.Path);
 
 app.Run();

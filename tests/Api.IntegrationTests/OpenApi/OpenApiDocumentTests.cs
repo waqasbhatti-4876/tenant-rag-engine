@@ -38,6 +38,29 @@ public sealed class OpenApiDocumentTests(ApiFactory api) : IClassFixture<ApiFact
         Assert.Equal($"#/components/schemas/{schema}", reference);
     }
 
+    [Theory]
+    [InlineData("/api/v1/chat/sessions", "ChatSessionSummary")]
+    [InlineData("/api/v1/chat/sessions/{id}/messages", "ChatHistoryMessage")]
+    public async Task Each_list_names_its_items(string path, string schema)
+    {
+        var document = await GetDocumentAsync();
+
+        var reference = document
+            .GetProperty("paths")
+            .GetProperty(path)
+            .GetProperty("get")
+            .GetProperty("responses")
+            .GetProperty("200")
+            .GetProperty("content")
+            .GetProperty("application/json")
+            .GetProperty("schema")
+            .GetProperty("items")
+            .GetProperty("$ref")
+            .GetString();
+
+        Assert.Equal($"#/components/schemas/{schema}", reference);
+    }
+
     [Fact]
     public async Task Numbers_are_numbers()
     {
