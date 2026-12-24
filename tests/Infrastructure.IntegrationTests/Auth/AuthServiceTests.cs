@@ -6,6 +6,12 @@ using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.Auth;
 using TenantRag.Infrastructure.IntegrationTests.Fixtures;
 
+namespace TenantRag.Infrastructure.IntegrationTests.Auth;
+
+/// <summary>
+/// Login against the real database. Here and not through HTTP: the login rate limit (5 a minute)
+/// stops a test long before the 10 failures that lock an account.
+/// </summary>
 public sealed class AuthServiceTests(PostgresFixture db) : IClassFixture<PostgresFixture>
 {
     private const string Password = "Correct-Horse-42";

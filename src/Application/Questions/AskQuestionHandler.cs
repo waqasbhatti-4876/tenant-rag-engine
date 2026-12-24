@@ -15,7 +15,7 @@ namespace TenantRag.Application.Questions;
 
 /// <summary>
 /// Answers one question, start to end (04 §1): budget → history → plan → embed → search → rerank →
-/// sources → streamed answer → save.
+/// sources → streamed answer → save. Plain C#, no agent framework: the flow is fixed (04 §9).
 /// The tenant comes from the scope, as everywhere.
 /// </summary>
 public sealed class AskQuestionHandler(

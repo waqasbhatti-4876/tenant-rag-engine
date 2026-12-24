@@ -11,7 +11,7 @@ public interface ITenantBudget
 public sealed record BudgetStatus(decimal SpentUsd, decimal BudgetUsd)
 {
     /// <summary>From here on, the tenant's admins are warned (07 §7).</summary>
-    public decimal WarningShare = 0.8m;
+    public const decimal WarningShare = 0.8m;
 
     /// <summary>Spent as a share of the budget: 0.5 is half. A budget of 0 counts as used up.</summary>
     public decimal UsedShare => BudgetUsd <= 0 ? 1 : SpentUsd / BudgetUsd;
