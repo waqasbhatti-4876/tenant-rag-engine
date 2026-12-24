@@ -15,6 +15,12 @@ public interface IDocumentService
 
     /// <summary>A Failed document gets a fresh start: back to Uploaded, attempts reset, job enqueued again.</summary>
     Task<RetryOutcome> RetryAsync(Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Deletes the document and its chunks at once; answers that cited it stay, with "source
+    /// removed". The file is deleted in the background. False when there is no such document.
+    /// </summary>
+    Task<bool> DeleteAsync(Guid documentId, CancellationToken cancellationToken);
 }
 
 /// <param name="OpenContent">Opens the uploaded file; may be called more than once (hash first, then store).</param>

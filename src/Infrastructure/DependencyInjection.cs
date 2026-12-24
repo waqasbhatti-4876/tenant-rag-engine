@@ -200,6 +200,7 @@ public static class DependencyInjection
         services.AddSingleton<ITokenCounter, OpenAiTokenCounter>();
         services.AddSingleton<DocumentChunker>();
         services.AddScoped<IngestDocumentJob>();
+        services.AddScoped<DeleteDocumentFileJob>();
         return services;
     }
 

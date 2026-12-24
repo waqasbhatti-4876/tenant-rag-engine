@@ -152,6 +152,26 @@ public sealed class DocumentService(
         return RetryOutcome.Accepted;
     }
 
+    public async Task<bool> DeleteAsync(Guid documentId, CancellationToken cancellationToken)
+    {
+        // Tenant-filtered, as in RetryAsync: another tenant's document is "not found".
+        var document = await db.Documents.FirstOrDefaultAsync(
+            d => d.Id == documentId,
+            cancellationToken
+        );
+        if (document is null)
+            return false;
+
+        // The database first: chunks go with the row (ON DELETE CASCADE), so the document leaves
+        // search at once. The file goes after, in the Worker: a storage hiccup must not fail this.
+        db.Documents.Remove(document);
+        await db.SaveChangesAsync(cancellationToken);
+        ingestionQueue.EnqueueFileDeletion(document.StorageKey);
+
+        logger.LogInformation("Document {DocumentId} deleted.", document.Id);
+        return true;
+    }
+
     /// <summary>Other open tabs of this tenant see the new or retried document at once.</summary>
     private Task NotifyAsync(Document document, CancellationToken cancellationToken) =>
         statusNotifier.NotifyAsync(

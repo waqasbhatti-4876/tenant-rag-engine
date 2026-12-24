@@ -36,6 +36,10 @@ public static class DocumentEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        group
+            .MapDelete("/{id:guid}", DeleteAsync)
+            .RequireAuthorization(Policies.TenantAdmin)
+            .ProducesProblem(StatusCodes.Status404NotFound);
         return routes;
     }
 
@@ -133,6 +137,22 @@ public static class DocumentEndpoints
             ),
             var outcome => throw new InvalidOperationException($"Unknown retry outcome {outcome}"),
         };
+    }
+
+    private static async Task<Results<NoContent, ProblemHttpResult>> DeleteAsync(
+        Guid id,
+        IDocumentService documents,
+        CancellationToken cancellationToken
+    )
+    {
+        return await documents.DeleteAsync(id, cancellationToken)
+            ? TypedResults.NoContent()
+            : Problem(
+                StatusCodes.Status404NotFound,
+                "Document not found",
+                "document_not_found",
+                "No document with this id."
+            );
     }
 
     private static ProblemHttpResult Problem(

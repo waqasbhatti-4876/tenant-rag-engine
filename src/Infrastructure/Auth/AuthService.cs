@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-
 using TenantRag.Application.Auth;
 using TenantRag.Application.Tenancy;
 using TenantRag.Infrastructure.Persistence;

@@ -11,4 +11,9 @@ public sealed class HangfireIngestionQueue(IBackgroundJobClient jobs) : IIngesti
         jobs.Enqueue<IngestDocumentJob>(job =>
             job.RunAsync(tenantId, documentId, CancellationToken.None)
         );
+
+    public void EnqueueFileDeletion(string storageKey) =>
+        jobs.Enqueue<DeleteDocumentFileJob>(job =>
+            job.RunAsync(storageKey, CancellationToken.None)
+        );
 }

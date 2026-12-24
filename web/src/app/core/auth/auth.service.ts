@@ -29,6 +29,12 @@ export class AuthService {
 
   readonly user = computed(() => this.session()?.user ?? null);
 
+  /** May retry and delete documents, and open the admin pages (05 §2). The Api checks this too. */
+  readonly isAdmin = computed(() => {
+    const role = this.user()?.role;
+    return role === 'TenantAdmin' || role === 'PlatformAdmin';
+  });
+
   /** Signed in with a token that has not expired yet. */
   isSignedIn(): boolean {
     return this.accessToken() !== null;

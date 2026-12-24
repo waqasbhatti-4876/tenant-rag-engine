@@ -115,6 +115,19 @@ describe('AuthService', () => {
     expect(await accounts).toEqual([]);
   });
 
+  it.each([
+    ['TenantUser', false],
+    ['TenantAdmin', true],
+    ['PlatformAdmin', true],
+  ])('knows whether a %s is an admin', async (role, admin) => {
+    const auth = TestBed.inject(AuthService);
+    const done = auth.signIn('alice@acme.test', 'secret');
+    http.expectOne('/api/v1/auth/login').flush({ ...alice, user: { ...alice.user, role } });
+    await done;
+
+    expect(auth.isAdmin()).toBe(admin);
+  });
+
   it('starts signed out when the stored session cannot be read', () => {
     sessionStorage.setItem(SESSION_KEY, '{not json');
 

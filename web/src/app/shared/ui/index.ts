@@ -6,3 +6,5 @@ export { Card } from './card';
 export { FormField } from './form-field';
 export { Input } from './input';
 export { Spinner } from './spinner';
+export { Badge, type BadgeTone } from './badge';
+export { Progress } from './progress';
