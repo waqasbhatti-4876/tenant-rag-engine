@@ -30,6 +30,12 @@ public static class DocumentEndpoints
 
         group.MapGet("/", ListAsync);
 
+        // Every role may read the files of its own tenant: the viewer opens a cited page (06 §5).
+        group
+            .MapGet("/{id:guid}/file", OpenFileAsync)
+            .Produces<Stream>(StatusCodes.Status200OK, "application/pdf")
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         group
             .MapPost("/{id:guid}/retry", RetryAsync)
             .RequireAuthorization(Policies.TenantAdmin)
@@ -113,6 +119,33 @@ public static class DocumentEndpoints
 
         var result = await documents.ListAsync(status, page, pageSize, cancellationToken);
         return TypedResults.Ok(result);
+    }
+
+    private static async Task<Results<FileStreamHttpResult, ProblemHttpResult>> OpenFileAsync(
+        Guid id,
+        IDocumentService documents,
+        CancellationToken cancellationToken
+    )
+    {
+        var file = await documents.OpenFileAsync(id, cancellationToken);
+        if (file is null)
+        {
+            return Problem(
+                StatusCodes.Status404NotFound,
+                "Document not found",
+                "document_not_found",
+                "No document with this id."
+            );
+        }
+
+        // With a file name the response is an attachment: opened directly, the browser saves the
+        // file instead of showing it on the Api's origin. Range requests let a viewer load a part.
+        return TypedResults.File(
+            file.Content,
+            "application/pdf",
+            file.FileName,
+            enableRangeProcessing: true
+        );
     }
 
     private static async Task<Results<Accepted, ProblemHttpResult>> RetryAsync(

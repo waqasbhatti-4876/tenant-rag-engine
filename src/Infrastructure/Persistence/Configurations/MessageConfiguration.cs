@@ -25,6 +25,7 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
             .WithMany()
             .HasForeignKey(m => m.TenantId)
             .OnDelete(DeleteBehavior.Cascade);
+
         builder
             .HasOne<ChatSession>()
             .WithMany()

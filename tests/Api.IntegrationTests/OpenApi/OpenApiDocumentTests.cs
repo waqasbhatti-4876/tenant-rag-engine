@@ -62,6 +62,26 @@ public sealed class OpenApiDocumentTests(ApiFactory api) : IClassFixture<ApiFact
     }
 
     [Fact]
+    public async Task The_document_file_is_a_pdf()
+    {
+        var document = await GetDocumentAsync();
+
+        var schema = document
+            .GetProperty("paths")
+            .GetProperty("/api/v1/documents/{id}/file")
+            .GetProperty("get")
+            .GetProperty("responses")
+            .GetProperty("200")
+            .GetProperty("content")
+            .GetProperty("application/pdf")
+            .GetProperty("schema")
+            .GetProperty("$ref")
+            .GetString();
+
+        Assert.Equal("#/components/schemas/Stream", schema); // type string, format binary
+    }
+
+    [Fact]
     public async Task Numbers_are_numbers()
     {
         var document = await GetDocumentAsync();

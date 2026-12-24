@@ -172,6 +172,23 @@ public sealed class DocumentService(
         return true;
     }
 
+    public async Task<DocumentFile?> OpenFileAsync(
+        Guid documentId,
+        CancellationToken cancellationToken
+    )
+    {
+        // Tenant-filtered: another tenant's document is "not found", and its file is never read.
+        var document = await db
+            .Documents.Where(d => d.Id == documentId)
+            .Select(d => new { d.StorageKey, d.FileName })
+            .FirstOrDefaultAsync(cancellationToken);
+        if (document is null)
+            return null;
+
+        var content = await storage.OpenReadAsync(document.StorageKey, cancellationToken);
+        return new DocumentFile(content, document.FileName);
+    }
+
     /// <summary>Other open tabs of this tenant see the new or retried document at once.</summary>
     private Task NotifyAsync(Document document, CancellationToken cancellationToken) =>
         statusNotifier.NotifyAsync(

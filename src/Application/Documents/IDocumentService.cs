@@ -21,7 +21,13 @@ public interface IDocumentService
     /// removed". The file is deleted in the background. False when there is no such document.
     /// </summary>
     Task<bool> DeleteAsync(Guid documentId, CancellationToken cancellationToken);
+
+    /// <summary>The original PDF, for the viewer (05 §4). Null when the tenant has no such document.</summary>
+    Task<DocumentFile?> OpenFileAsync(Guid documentId, CancellationToken cancellationToken);
 }
+
+/// <param name="Content">The whole file (max 50 MB), seekable. The caller disposes it.</param>
+public sealed record DocumentFile(Stream Content, string FileName);
 
 /// <param name="OpenContent">Opens the uploaded file; may be called more than once (hash first, then store).</param>
 public sealed record UploadRequest(

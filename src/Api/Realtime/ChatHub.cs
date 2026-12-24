@@ -82,6 +82,7 @@ public sealed class ChatHub : Hub
                 yield return envelope;
             yield break;
         }
+
         await foreach (var item in handler.AskAsync(input, cancellationToken))
         {
             yield return AskEnvelope.From(item, input.MessageId, ++seq, showCost);
