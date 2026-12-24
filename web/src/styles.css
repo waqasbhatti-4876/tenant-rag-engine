@@ -33,3 +33,48 @@
     @apply outline-2 outline-offset-2 outline-brand-500;
   }
 }
+
+@layer components {
+  /* An answer's Markdown (features/chat/answer-text.ts): the HTML comes without classes. */
+  .answer {
+    & > * + * {
+      @apply mt-3;
+    }
+    & ul {
+      @apply list-disc pl-5;
+    }
+    & ol {
+      @apply list-decimal pl-5;
+    }
+    & li + li {
+      @apply mt-1;
+    }
+    & :is(h1, h2, h3, h4) {
+      @apply font-semibold;
+    }
+    & a {
+      @apply text-brand-700 underline;
+    }
+    & code {
+      @apply rounded bg-canvas px-1 text-sm;
+    }
+    & pre {
+      @apply overflow-x-auto rounded-control bg-canvas p-3 text-sm;
+    }
+    & pre code {
+      @apply bg-transparent p-0;
+    }
+    & blockquote {
+      @apply border-l-4 border-line pl-3 text-ink-muted;
+    }
+    & table {
+      @apply w-full border-collapse text-sm;
+    }
+    & :is(th, td) {
+      @apply border border-line px-2 py-1 text-left;
+    }
+    & th {
+      @apply bg-canvas font-medium;
+    }
+  }
+}

@@ -2,17 +2,21 @@ import {
   ChangeDetectionStrategy,
   Component,
   effect,
+  ElementRef,
   inject,
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
-import type { ChatSessionSummary, SavedCitation } from '../../core/api/api-types';
+import type { ChatSessionSummary } from '../../core/api/api-types';
 import type { AskStepName } from '../../core/realtime/ask-events';
 import { RealtimeService } from '../../core/realtime/realtime.service';
-import { Alert, Button, Input, Spinner, TypedText } from '../../shared/ui';
+import { Alert, Button, Input, Spinner, StickToBottom } from '../../shared/ui';
+import { sourceLabel } from './answer-markdown';
 import { type ChatEntry, ChatStore } from './chat.store';
+import { AnswerText } from './answer-text';
 
 /** The checklist while an answer is on its way (06 §4). */
 export const answerSteps: { name: AskStepName; label: string }[] = [
@@ -22,21 +26,15 @@ export const answerSteps: { name: AskStepName; label: string }[] = [
   { name: 'answering', label: 'Answering' },
 ];
 
-/** "report.pdf, page 4", or "Source removed" when its document was deleted. */
-export function sourceLabel(citation: SavedCitation): string {
-  return citation.documentId === null
-    ? 'Source removed'
-    : `${citation.fileName}, page ${citation.page}`;
-}
-
 @Component({
   selector: 'app-chat-page',
-  imports: [RouterLink, RouterLinkActive, Alert, Button, Input, Spinner, TypedText],
+  imports: [RouterLink, RouterLinkActive, Alert, AnswerText, Button, Input, Spinner, StickToBottom],
   providers: [ChatStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="grid gap-6 lg:grid-cols-[16rem_1fr]">
-      <aside class="flex flex-col gap-3" aria-label="Your chats">
+    <!-- The page fits the window: the chats and the messages scroll, the question box stays. -->
+    <div class="grid h-[calc(100dvh-6.5rem)] gap-6 lg:grid-cols-[16rem_1fr]">
+      <aside class="flex min-h-0 flex-col gap-3 overflow-y-auto" aria-label="Your chats">
         <button uiButton variant="secondary" routerLink="/chat">+ New chat</button>
         <ul class="flex flex-col gap-1">
           @for (session of store.sessions(); track session.id) {
@@ -65,80 +63,98 @@ export function sourceLabel(citation: SavedCitation): string {
         </ul>
       </aside>
 
-      <section class="flex min-h-[60vh] flex-col gap-4" aria-label="Chat">
+      <section class="flex min-h-0 flex-col gap-4" aria-label="Chat">
         @if (store.error(); as error) {
           <ui-alert tone="error">{{ error }}</ui-alert>
         }
 
-        <ol class="flex flex-1 flex-col gap-4">
-          @for (entry of store.entries(); track entry.key) {
-            @if (entry.role === 'User') {
-              <li
-                class="ml-auto max-w-[80%] whitespace-pre-wrap rounded-card bg-brand-50 px-4 py-2 text-ink"
-              >
-                {{ entry.content }}
-              </li>
-            } @else {
-              <li class="max-w-[90%] rounded-card border border-line bg-surface px-4 py-3">
-                @if (entry.state === 'streaming') {
-                  <ul
-                    class="mb-2 flex flex-wrap gap-3 text-sm text-ink-muted"
-                    aria-label="Progress"
-                  >
-                    @for (step of steps; track step.name) {
-                      <li [class.text-ink]="entry.steps?.includes(step.name)">
-                        {{ stepMark(entry, step.name) }} {{ step.label }}
-                      </li>
-                    }
-                  </ul>
-                }
+        <div uiStickToBottom class="min-h-0 flex-1 overflow-y-auto pr-2">
+          <ol class="flex min-h-full flex-col gap-4">
+            @for (entry of store.entries(); track entry.key; let last = $last) {
+              @if (entry.role === 'User') {
+                <li
+                  class="ml-auto max-w-[80%] whitespace-pre-wrap rounded-card bg-brand-50 px-4 py-2 text-ink"
+                >
+                  {{ entry.content }}
+                </li>
+              } @else {
+                <li class="max-w-[90%] rounded-card border border-line bg-surface px-4 py-3">
+                  @if (entry.state === 'streaming') {
+                    <ul
+                      class="mb-2 flex flex-wrap gap-3 text-sm text-ink-muted"
+                      aria-label="Progress"
+                    >
+                      @for (step of steps; track step.name) {
+                        <li [class.text-ink]="entry.steps?.includes(step.name)">
+                          {{ stepMark(entry, step.name) }} {{ step.label }}
+                        </li>
+                      }
+                    </ul>
+                  }
 
-                <!-- Typed out only for an answer asked here; a saved one shows at once. -->
-                <ui-typed-text
-                  class="block text-ink"
-                  [text]="entry.content"
-                  [animate]="entry.state !== undefined"
-                />
+                  <!-- Typed out only for an answer asked here; a saved one shows at once. -->
+                  <app-answer-text
+                    [text]="entry.content"
+                    [citations]="entry.citations"
+                    [animate]="entry.state !== undefined"
+                    (cite)="showSource(entry, $event)"
+                  />
 
-                @if (entry.citations.length > 0) {
-                  <ul class="mt-3 flex flex-col gap-1 border-t border-line pt-2 text-sm">
-                    @for (citation of entry.citations; track citation.n) {
-                      <li
-                        [class.text-ink-muted]="citation.documentId === null"
-                        [title]="citation.snippet ?? ''"
-                      >
-                        [{{ citation.n }}] {{ sourceLabel(citation) }}
-                      </li>
-                    }
-                  </ul>
-                }
+                  @if (entry.citations.length > 0) {
+                    <ul class="mt-3 flex flex-col gap-1 border-t border-line pt-2 text-sm">
+                      @for (citation of entry.citations; track citation.n) {
+                        <li
+                          [id]="sourceId(entry, citation.n)"
+                          tabindex="-1"
+                          class="rounded-control px-1 focus:bg-brand-50"
+                          [class.text-ink-muted]="citation.documentId === null"
+                          [title]="citation.snippet ?? ''"
+                        >
+                          [{{ citation.n }}] {{ sourceLabel(citation) }}
+                        </li>
+                      }
+                    </ul>
+                  }
 
-                @switch (entry.state) {
-                  @case ('stopped') {
-                    <p class="mt-2 text-sm text-ink-muted">Stopped. This answer is not saved.</p>
-                  }
-                  @case ('failed') {
-                    <ui-alert class="mt-2" tone="error">{{ entry.error }}</ui-alert>
-                  }
-                  @case ('interrupted') {
-                    <ui-alert class="mt-2" tone="error">{{ entry.error }}</ui-alert>
-                  }
-                  @case ('done') {
-                    @if (entry.costUsd !== null && entry.costUsd !== undefined) {
-                      <p class="mt-2 text-xs text-ink-muted">
-                        Cost: \${{ entry.costUsd.toFixed(4) }}
-                      </p>
+                  @switch (entry.state) {
+                    @case ('stopped') {
+                      <p class="mt-2 text-sm text-ink-muted">Stopped. This answer is not saved.</p>
+                    }
+                    @case ('failed') {
+                      <ui-alert class="mt-2" tone="error">{{ entry.error }}</ui-alert>
+                    }
+                    @case ('interrupted') {
+                      <ui-alert class="mt-2" tone="error">{{ entry.error }}</ui-alert>
+                      @if (last) {
+                        <button
+                          uiButton
+                          variant="secondary"
+                          size="sm"
+                          class="mt-2"
+                          [disabled]="connection() !== 'live'"
+                          (click)="store.retry(entry.key)"
+                        >
+                          Retry
+                        </button>
+                      }
+                    }
+                    @case ('done') {
+                      @if (entry.costUsd !== null && entry.costUsd !== undefined) {
+                        <p class="mt-2 text-xs text-ink-muted">
+                          Cost: \${{ entry.costUsd.toFixed(4) }}
+                        </p>
+                      }
                     }
                   }
-                }
-              </li>
+                </li>
+              }
+            } @empty {
+              @if (!store.loading() && !store.error()) {
+                <li class="m-auto text-ink-muted">Ask a question about your documents.</li>
+              }
             }
-          } @empty {
-            @if (!store.loading() && !store.error()) {
-              <li class="m-auto text-ink-muted">Ask a question about your documents.</li>
-            }
-          }
-        </ol>
+          </ol>
+        </div>
 
         @if (store.loading()) {
           <div class="flex justify-center"><ui-spinner /></div>
@@ -177,10 +193,13 @@ export class ChatPage {
 
   protected readonly store = inject(ChatStore);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly messages = viewChild.required(StickToBottom);
   protected readonly connection = inject(RealtimeService).state;
   protected readonly question = signal('');
   protected readonly steps = answerSteps;
   protected readonly sourceLabel = sourceLabel;
+  protected readonly sourceId = (entry: ChatEntry, n: number) => `source-${entry.key}-${n}`;
 
   constructor() {
     void this.store.loadSessions();
@@ -212,6 +231,15 @@ export class ChatPage {
     }
     this.store.ask(this.question());
     this.question.set('');
+    this.messages().toBottom(); // the user asked: show the answer, even after scrolling up
+  }
+
+  /** A citation chip was clicked: show its source in the list. The PDF viewer comes later. */
+  protected showSource(entry: ChatEntry, n: number): void {
+    // The id is "source-" + key + number: letters, digits and dashes only, safe in a selector.
+    const source = this.host.querySelector<HTMLElement>(`#${this.sourceId(entry, n)}`);
+    source?.scrollIntoView({ block: 'nearest' });
+    source?.focus();
   }
 
   /** ✓ done, ● the step now running, ○ still to come. */

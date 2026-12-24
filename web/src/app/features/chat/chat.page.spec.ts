@@ -8,6 +8,8 @@ import { fakeRealtime } from '../../core/realtime/realtime.testing';
 import { chatMatcher } from '../../app.routes';
 import { ChatPage } from './chat.page';
 import { aCitation, aHistory, anEvent, aSession, doneEvent } from './chat.testing';
+import { StickToBottom } from '../../shared/ui';
+import { WritableSignal } from '@angular/core';
 
 describe('ChatPage', () => {
   let fixture: ComponentFixture<ChatPage>;
@@ -70,7 +72,8 @@ describe('ChatPage', () => {
     await render({ sessionId: 's1' });
 
     expect(page.querySelector('aside a')?.textContent?.trim()).toBe('What was revenue?');
-    expect(page.textContent).toContain('Revenue was $5.2m [1].');
+    expect(page.textContent).toContain('Revenue was $5.2m');
+    expect(page.querySelector('app-answer-text button[data-cite="1"]')).not.toBeNull();
     expect(page.textContent).toContain('[1] report.pdf, page 4');
   });
 
@@ -111,6 +114,15 @@ describe('ChatPage', () => {
     expect(page.querySelector('[aria-label="Progress"]')).toBeNull();
   });
 
+  it('goes back to the newest message when a question is sent', async () => {
+    await render();
+    const toBottom = vi.spyOn(StickToBottom.prototype, 'toBottom');
+
+    await type('What was revenue?');
+
+    expect(toBottom).toHaveBeenCalled();
+  });
+
   it('makes a new line with Shift+Enter instead of sending', async () => {
     await render();
 
@@ -129,6 +141,35 @@ describe('ChatPage', () => {
     expect(realtime.questions[0].stopped).toBe(true);
     expect(page.textContent).toContain('Stopped. This answer is not saved.');
     expect(button('Send')).toBeDefined();
+  });
+
+  it('offers Retry after a dropped connection, once connected again', async () => {
+    await render();
+    await type('What was revenue?');
+    const state = realtime.service.state as WritableSignal<ConnectionState>;
+
+    state.set('reconnecting');
+    realtime.questions[0].answer.error(new Error('Connection closed.'));
+    await fixture.whenStable();
+    expect(page.textContent).toContain('The connection was lost');
+    expect(button('Retry')!.disabled).toBe(true);
+
+    state.set('live');
+    await fixture.whenStable();
+    button('Retry')!.click();
+
+    expect(realtime.questions).toHaveLength(2);
+    expect(realtime.questions[1].request).toEqual(realtime.questions[0].request);
+  });
+
+  it('shows the source of a clicked chip in the list', async () => {
+    await render({ sessionId: 's1' });
+    Element.prototype.scrollIntoView = vi.fn(); // jsdom has no layout
+
+    page.querySelector<HTMLButtonElement>('app-answer-text button[data-cite="1"]')!.click();
+
+    expect(document.activeElement?.id).toBe('source-a1-1');
+    expect(document.activeElement?.textContent?.trim()).toBe('[1] report.pdf, page 4');
   });
 
   it('does not send without a connection', async () => {

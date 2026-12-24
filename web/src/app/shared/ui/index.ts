@@ -8,4 +8,5 @@ export { FormField } from './form-field';
 export { Input } from './input';
 export { Progress } from './progress';
 export { Spinner } from './spinner';
-export { TypedText } from './typed-text';
+export { StickToBottom } from './stick-to-bottom';
+export { type Typewriter, typewriter } from './typewriter';

@@ -20,6 +20,8 @@ export interface ChatEntry {
   role: MessageRole;
   content: string;
   citations: SavedCitation[];
+  /** A question asked on this page: a retry sends it again with the same id. */
+  clientMessageId?: string;
   /** Only for an answer asked on this page: */
   state?: AnswerState;
   steps?: AskStepName[];
@@ -109,26 +111,39 @@ export class ChatStore {
     if (question === '' || this.streaming()) {
       return;
     }
+    const clientMessageId = crypto.randomUUID();
     const key = crypto.randomUUID();
     this.error.set(null);
     this.entries.update((list) => [
       ...list,
-      { key: crypto.randomUUID(), role: 'User', content: question, citations: [] },
+      { key: clientMessageId, role: 'User', content: question, citations: [], clientMessageId },
       { key, role: 'Assistant', content: '', citations: [], state: 'streaming', steps: [] },
     ]);
+    this.send(question, clientMessageId, key);
+  }
 
-    this.asking = this.realtime
-      .ask({ sessionId: this.sessionId(), text: question, clientMessageId: crypto.randomUUID() })
-      .subscribe({
-        next: (event) => this.apply(key, event),
-        // The connection dropped (or there was none): what came so far stays.
-        error: () =>
-          this.patch(key, () => ({
-            state: 'interrupted',
-            error: 'The connection was lost, so the answer is incomplete.',
-          })),
-        complete: () => (this.asking = null),
-      });
+  /**
+   * Asks again after the connection dropped, with the same clientMessageId, so the server can tell
+   * it is the same question (05 §6.1). Only the last answer: the chat goes on from there.
+   */
+  retry(answerKey: string): void {
+    const answer = this.entries().at(-1);
+    const question = this.entries().at(-2);
+    if (
+      answer?.key !== answerKey ||
+      answer.state !== 'interrupted' ||
+      question?.clientMessageId === undefined
+    ) {
+      return;
+    }
+    this.patch(answerKey, () => ({
+      content: '',
+      citations: [],
+      steps: [],
+      state: 'streaming',
+      error: undefined,
+    }));
+    this.send(question.content, question.clientMessageId, answerKey);
   }
 
   /** Stops the answer: the server stops the Claude call. The text so far stays, but is not saved. */
@@ -153,6 +168,21 @@ export class ChatStore {
 
     this.sessions.update((list) => list.filter((s) => s.id !== sessionId));
     return true;
+  }
+
+  private send(text: string, clientMessageId: string, key: string): void {
+    this.asking = this.realtime
+      .ask({ sessionId: this.sessionId(), text, clientMessageId })
+      .subscribe({
+        next: (event) => this.apply(key, event),
+        // The connection dropped (or there was none): what came so far stays.
+        error: () =>
+          this.patch(key, () => ({
+            state: 'interrupted',
+            error: 'The connection was lost, so the answer is incomplete.',
+          })),
+        complete: () => (this.asking = null),
+      });
   }
 
   private apply(key: string, event: AskEvent): void {

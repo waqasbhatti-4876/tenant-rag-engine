@@ -142,6 +142,46 @@ describe('ChatStore', () => {
     expect(store.streaming()).toBe(false);
   });
 
+  it('asks again with the same clientMessageId after the connection drops', () => {
+    store.ask('What was revenue?');
+    realtime.questions[0].answer.next(anEvent('token', { text: 'Revenue was' }));
+    realtime.questions[0].answer.error(new Error('Connection closed.'));
+
+    store.retry(lastAnswer().key);
+
+    // The same question: the server can tell it is a retry (05 §6.1).
+    expect(realtime.questions[1].request).toEqual(realtime.questions[0].request);
+    expect(lastAnswer()).toMatchObject({ content: '', state: 'streaming', error: undefined });
+    realtime.questions[1].answer.next(anEvent('token', { text: 'Revenue was $5.2m.' }));
+    realtime.questions[1].answer.next(doneEvent());
+    expect(lastAnswer()).toMatchObject({ content: 'Revenue was $5.2m.', state: 'done' });
+    expect(store.entries()).toHaveLength(2);
+    http.expectOne('/api/v1/chat/sessions').flush([]);
+  });
+
+  it('retries only the last answer', () => {
+    store.ask('First?');
+    realtime.questions[0].answer.error(new Error('Connection closed.'));
+    const older = lastAnswer().key;
+    store.ask('Second?');
+    realtime.questions[1].answer.error(new Error('Connection closed.'));
+
+    store.retry(older); // dropped too, but the chat has gone on since
+
+    expect(realtime.questions).toHaveLength(2);
+  });
+
+  it('retries only after a drop', () => {
+    store.ask('First?');
+    realtime.questions[0].answer.next(
+      anEvent('error', { code: 'internal', message: 'Something broke.' }),
+    );
+
+    store.retry(lastAnswer().key); // failed, not dropped
+
+    expect(realtime.questions).toHaveLength(1);
+  });
+
   it('stops the answer on the server, and keeps the text so far', () => {
     store.ask('What was revenue?');
     realtime.questions[0].answer.next(anEvent('token', { text: 'Revenue was' }));

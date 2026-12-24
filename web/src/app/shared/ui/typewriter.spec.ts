@@ -1,8 +1,23 @@
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { TypedText } from './typed-text';
+import { typewriter } from './typewriter';
 
-describe('TypedText', () => {
-  let fixture: ComponentFixture<TypedText>;
+/** The smallest user of typewriter(): the text so far, and a caret while typing. */
+@Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `<span>{{ typed.shown() }}</span>
+    @if (typed.typing()) {
+      <i></i>
+    }`,
+})
+class Host {
+  readonly text = input.required<string>();
+  readonly animate = input(true);
+  readonly typed = typewriter(this.text, this.animate);
+}
+
+describe('typewriter', () => {
+  let fixture: ComponentFixture<Host>;
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] });
@@ -14,9 +29,14 @@ describe('TypedText', () => {
   });
 
   function render(text: string, animate = true): void {
-    fixture = TestBed.createComponent(TypedText);
+    fixture = TestBed.createComponent(Host);
     fixture.componentRef.setInput('text', text);
     fixture.componentRef.setInput('animate', animate);
+    TestBed.tick();
+  }
+
+  function setText(text: string): void {
+    fixture.componentRef.setInput('text', text);
     TestBed.tick();
   }
 
@@ -28,13 +48,13 @@ describe('TypedText', () => {
     }
   }
 
-  const shown = () => fixture.nativeElement.textContent as string;
-  const caret = () => fixture.nativeElement.querySelector('[aria-hidden]');
+  const shown = () => fixture.nativeElement.querySelector('span').textContent as string;
+  const typing = () => fixture.nativeElement.querySelector('i') !== null;
 
-  it('types the text out, with a caret until it is done', () => {
+  it('types the text out, and says when it is done', () => {
     render('Revenue was $5.2m.');
     expect(shown()).toBe('');
-    expect(caret()).not.toBeNull();
+    expect(typing()).toBe(true);
 
     frames(3);
     expect(shown().length).toBeGreaterThan(0);
@@ -43,19 +63,31 @@ describe('TypedText', () => {
 
     frames(60);
     expect(shown()).toBe('Revenue was $5.2m.');
-    expect(caret()).toBeNull();
+    expect(typing()).toBe(false);
   });
 
   it('goes on from where it was when more text streams in', () => {
     render('Revenue ');
     frames(60);
 
-    fixture.componentRef.setInput('text', 'Revenue was $5.2m.');
-    TestBed.tick();
+    setText('Revenue was $5.2m.');
     expect(shown()).toBe('Revenue ');
 
     frames(60);
     expect(shown()).toBe('Revenue was $5.2m.');
+  });
+
+  it('starts over when the text starts over, as after a retry', () => {
+    render('Revenue was');
+    frames(60);
+
+    setText('');
+    setText('Rent rose.');
+    frames(1);
+
+    expect(shown().length).toBeLessThan('Rent rose.'.length);
+    frames(60);
+    expect(shown()).toBe('Rent rose.');
   });
 
   it('catches up fast when far behind, in under a second', () => {
@@ -71,7 +103,7 @@ describe('TypedText', () => {
     render('Saved answer.', false);
 
     expect(shown()).toBe('Saved answer.');
-    expect(caret()).toBeNull();
+    expect(typing()).toBe(false);
   });
 
   it('shows the text at once for users who ask for less motion', () => {
