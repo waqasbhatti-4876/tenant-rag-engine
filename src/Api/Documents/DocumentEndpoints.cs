@@ -40,6 +40,7 @@ public static class DocumentEndpoints
             .MapDelete("/{id:guid}", DeleteAsync)
             .RequireAuthorization(Policies.TenantAdmin)
             .ProducesProblem(StatusCodes.Status404NotFound);
+
         return routes;
     }
 
