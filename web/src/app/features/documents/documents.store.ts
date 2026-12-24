@@ -2,6 +2,8 @@ import { HttpClient, HttpErrorResponse, HttpEventType } from '@angular/common/ht
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, lastValueFrom, Observable, tap } from 'rxjs';
 import type { DocumentPage, DocumentSummary } from '../../core/api/api-types';
+import { DocumentStatusMessage, RealtimeService } from '../../core/realtime/realtime.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 /** The Api's limit (03 §3), checked here too so a 300 MB file is not sent only to be refused. */
 export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -16,10 +18,14 @@ export interface Upload {
   error: string | null;
 }
 
-/** The documents page's state (06 §1): one page of the tenant's documents and the uploads. */
+/**
+ * The documents page's state (06 §1): one page of the tenant's documents and the uploads, kept
+ * up to date by the status events of the tenant (05 §6.3).
+ */
 @Injectable()
 export class DocumentsStore {
   private readonly http = inject(HttpClient);
+  private readonly realtime = inject(RealtimeService);
   private nextKey = 0;
 
   readonly documents = signal<DocumentSummary[]>([]);
@@ -28,8 +34,16 @@ export class DocumentsStore {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly uploads = signal<Upload[]>([]);
+  /** Embedding progress (0 to 1) by document id, from the status events. */
+  readonly progress = signal<ReadonlyMap<string, number>>(new Map());
 
   readonly lastPage = computed(() => Math.max(1, Math.ceil(this.total() / PAGE_SIZE)));
+
+  constructor() {
+    // takeUntilDestroyed: the page provides this store, so it ends when the page closes.
+    this.realtime.documentStatus$.pipe(takeUntilDestroyed()).subscribe((m) => this.apply(m));
+    this.realtime.reconnected$.pipe(takeUntilDestroyed()).subscribe(() => void this.load());
+  }
 
   async load(page = this.page()): Promise<void> {
     this.loading.set(true);
@@ -124,6 +138,31 @@ export class DocumentsStore {
       await this.load();
       this.error.set(failed);
     }
+  }
+  /** One status event: updated in place, or the page loads again when the row needs more. */
+  private apply(message: DocumentStatusMessage): void {
+    this.progress.update((progress) => {
+      const next = new Map(progress);
+      if (message.status === 'Embedding' && message.progress !== null) {
+        next.set(message.documentId, message.progress);
+      } else {
+        next.delete(message.documentId);
+      }
+      return next;
+    });
+
+    // Not on this page (uploaded in another tab), or Ready (now with its page count and time).
+    const known = this.documents().some((d) => d.id === message.documentId);
+    if (!known || message.status === 'Ready') {
+      void this.load();
+      return;
+    }
+
+    this.documents.update((list) =>
+      list.map((d) =>
+        d.id === message.documentId ? { ...d, status: message.status, error: message.error } : d,
+      ),
+    );
   }
 
   private updateUpload(key: number, change: Partial<Upload>): void {

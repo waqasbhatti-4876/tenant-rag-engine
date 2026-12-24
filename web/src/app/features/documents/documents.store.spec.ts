@@ -4,6 +4,8 @@ import { TestBed } from '@angular/core/testing';
 import type { DocumentPage } from '../../core/api/api-types';
 import { DocumentsStore, MAX_UPLOAD_BYTES } from './documents.store';
 import { aDocument, nextListRequest, pageOf } from './documents.testing';
+import { RealtimeService } from '../../core/realtime/realtime.service';
+import { fakeRealtime } from '../../core/realtime/realtime.testing';
 
 const pdf = (name = 'report.pdf', size = 1000) =>
   new File([new Uint8Array(size)], name, { type: 'application/pdf' });
@@ -11,10 +13,17 @@ const pdf = (name = 'report.pdf', size = 1000) =>
 describe('DocumentsStore', () => {
   let http: HttpTestingController;
   let store: DocumentsStore;
+  let realtime: ReturnType<typeof fakeRealtime>;
 
   beforeEach(() => {
+    realtime = fakeRealtime();
     TestBed.configureTestingModule({
-      providers: [DocumentsStore, provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        DocumentsStore,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: RealtimeService, useValue: realtime.service },
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     store = TestBed.inject(DocumentsStore);
@@ -111,5 +120,58 @@ describe('DocumentsStore', () => {
     await done;
 
     expect(store.error()).toBe('The document could not be deleted.');
+  });
+
+  describe('live status', () => {
+    beforeEach(async () => {
+      const done = store.load(1);
+      await answerList(1, pageOf([aDocument({ id: 'd1', status: 'Chunking', pageCount: 12 })]));
+      await done;
+    });
+
+    it('updates a row in place, with the embedding progress', () => {
+      realtime.statuses.next({ documentId: 'd1', status: 'Embedding', progress: 0.4, error: null });
+
+      expect(store.documents()[0].status).toBe('Embedding');
+      expect(store.progress().get('d1')).toBe(0.4);
+      http.expectNone('/api/v1/documents');
+    });
+
+    it('shows why a document failed, without its old progress', () => {
+      realtime.statuses.next({ documentId: 'd1', status: 'Embedding', progress: 0.4, error: null });
+      realtime.statuses.next({
+        documentId: 'd1',
+        status: 'Failed',
+        progress: null,
+        error: 'Bad PDF.',
+      });
+
+      expect(store.documents()[0]).toMatchObject({ status: 'Failed', error: 'Bad PDF.' });
+      expect(store.progress().has('d1')).toBe(false);
+    });
+
+    it('loads the page again when a document is ready, for its page count', async () => {
+      realtime.statuses.next({ documentId: 'd1', status: 'Ready', progress: 1, error: null });
+
+      await answerList(1, pageOf([aDocument({ id: 'd1' })]));
+      expect(store.progress().has('d1')).toBe(false);
+    });
+
+    it('loads the page again for a document uploaded elsewhere', async () => {
+      realtime.statuses.next({
+        documentId: 'new',
+        status: 'Uploaded',
+        progress: null,
+        error: null,
+      });
+
+      await answerList(1, pageOf([aDocument({ id: 'new' }), aDocument({ id: 'd1' })]));
+    });
+
+    it('loads the page again after a reconnect, as events may have been missed', async () => {
+      realtime.reconnects.next();
+
+      await answerList(1, pageOf([aDocument({ id: 'd1' })]));
+    });
   });
 });

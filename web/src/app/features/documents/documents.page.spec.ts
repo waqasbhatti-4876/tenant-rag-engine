@@ -6,19 +6,27 @@ import type { DocumentSummary } from '../../core/api/api-types';
 import { AuthService } from '../../core/auth/auth.service';
 import { DocumentsPage, formatSize } from './documents.page';
 import { aDocument, nextListRequest, pageOf } from './documents.testing';
+import { fakeRealtime } from '../../core/realtime/realtime.testing';
+import { ConnectionState, RealtimeService } from '../../core/realtime/realtime.service';
 
 describe('DocumentsPage', () => {
   let fixture: ComponentFixture<DocumentsPage>;
   let http: HttpTestingController;
   let page: HTMLElement;
+  let realtime: ReturnType<typeof fakeRealtime>;
 
-  async function render(documents: DocumentSummary[], { admin = true } = {}): Promise<void> {
+  async function render(
+    documents: DocumentSummary[],
+    { admin = true, connection = 'live' as ConnectionState } = {},
+  ): Promise<void> {
+    realtime = fakeRealtime(connection);
     TestBed.configureTestingModule({
       imports: [DocumentsPage],
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: { isAdmin: signal(admin) } },
+        { provide: RealtimeService, useValue: realtime.service },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -99,6 +107,27 @@ describe('DocumentsPage', () => {
     expect(((upload.request.body as FormData).get('file') as File).name).toBe('new.pdf');
     upload.flush({ id: 'n', status: 'Uploaded' });
     (await nextListRequest(http)).flush(pageOf([]));
+  });
+
+  it('shows a live list, and a Refresh button only without live updates', async () => {
+    await render([], { connection: 'live' });
+    expect(page.textContent).toContain('Live');
+    expect(page.textContent).not.toContain('Refresh');
+
+    TestBed.resetTestingModule();
+    await render([], { connection: 'offline' });
+    expect(page.textContent).toContain('Refresh');
+  });
+
+  it('shows the embedding progress under the chip', async () => {
+    await render([aDocument({ id: 'a', status: 'Chunking' })]);
+
+    realtime.statuses.next({ documentId: 'a', status: 'Embedding', progress: 0, error: null });
+    await fixture.whenStable();
+
+    const bar = rows()[0].querySelector('ui-progress');
+    expect(bar?.getAttribute('aria-valuenow')).toBe('0');
+    expect(rows()[0].textContent).toContain('Embedding');
   });
 
   it('says so when there are no documents yet', async () => {

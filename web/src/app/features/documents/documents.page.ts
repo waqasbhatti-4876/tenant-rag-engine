@@ -4,6 +4,7 @@ import type { DocumentStatus, DocumentSummary } from '../../core/api/api-types';
 import { AuthService } from '../../core/auth/auth.service';
 import { Alert, Badge, type BadgeTone, Button, Card, Progress } from '../../shared/ui';
 import { DocumentsStore, PAGE_SIZE } from './documents.store';
+import { RealtimeService } from '../../core/realtime/realtime.service';
 
 /** The chip for each status (03 §2). Everything before Ready is still being processed. */
 export const statusChips: Record<DocumentStatus, { label: string; tone: BadgeTone }> = {
@@ -29,16 +30,30 @@ export function formatSize(bytes: number): string {
   template: `
     <div class="mb-4 flex items-center gap-3">
       <h1 class="text-2xl font-semibold">Documents</h1>
-      <button
-        uiButton
-        variant="ghost"
-        size="sm"
-        class="ml-auto"
-        [loading]="store.loading()"
-        (click)="store.load()"
-      >
-        Refresh
-      </button>
+      <div class="ml-auto flex items-center gap-2 text-sm text-ink-muted" aria-live="polite">
+        @switch (connection()) {
+          @case ('live') {
+            <span class="size-2 rounded-full bg-green-500" aria-hidden="true"></span>
+            Live
+          }
+          @case ('reconnecting') {
+            <span class="size-2 rounded-full bg-amber-500" aria-hidden="true"></span>
+            Reconnecting…
+          }
+          @default {
+            <!-- No live updates: the list only changes when loaded again. -->
+            <button
+              uiButton
+              variant="ghost"
+              size="sm"
+              [loading]="store.loading()"
+              (click)="store.load()"
+            >
+              Refresh
+            </button>
+          }
+        }
+      </div>
       <button uiButton size="sm" (click)="picker.click()">Upload PDFs</button>
       <input
         #picker
@@ -114,6 +129,14 @@ export function formatSize(bytes: number): string {
                 </td>
                 <td class="px-4 py-3">
                   <ui-badge [tone]="chip(document).tone">{{ chip(document).label }}</ui-badge>
+                  @let progress = store.progress().get(document.id);
+                  @if (progress !== undefined) {
+                    <ui-progress
+                      class="mt-1.5 w-24"
+                      [value]="progress"
+                      [label]="'Embedding ' + document.fileName"
+                    />
+                  }
                 </td>
                 <td class="px-4 py-3">{{ document.pageCount ?? '–' }}</td>
                 <td class="px-4 py-3">{{ size(document.sizeBytes) }}</td>
@@ -176,6 +199,7 @@ export function formatSize(bytes: number): string {
 export class DocumentsPage {
   protected readonly store = inject(DocumentsStore);
   protected readonly isAdmin = inject(AuthService).isAdmin;
+  protected readonly connection = inject(RealtimeService).state;
   protected readonly dragging = signal(false);
 
   constructor() {
