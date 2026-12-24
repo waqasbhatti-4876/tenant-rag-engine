@@ -24,8 +24,8 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
       // The login call answers 401 for a wrong password: the login page shows that itself.
       if (
         error instanceof HttpErrorResponse &&
-        error.status == 401 &&
-        !request.url.endsWith('/auth/ligin')
+        error.status === 401 &&
+        !request.url.endsWith('/auth/login')
       ) {
         auth.signOut(router.url);
       }

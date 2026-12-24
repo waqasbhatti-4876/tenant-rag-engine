@@ -79,7 +79,7 @@ export function safeReturnUrl(url: string | undefined): string {
 }
 
 function messageFor(error: unknown): string {
-  if (error instanceof HttpErrorResponse)
+  if (error instanceof HttpErrorResponse) {
     switch (error.status) {
       case 401:
         return 'Invalid email or password.';
@@ -88,6 +88,7 @@ function messageFor(error: unknown): string {
       case 0:
         return 'The server cannot be reached. Check your connection.';
     }
+  }
 
   return 'Something went wrong. Please try again.';
 }

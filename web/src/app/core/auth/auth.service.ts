@@ -1,5 +1,5 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { LoginRequest, LoginResponse, UserResponse } from '../api/api-types';
+import type { LoginRequest, LoginResponse, UserResponse } from '../api/api-types';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';

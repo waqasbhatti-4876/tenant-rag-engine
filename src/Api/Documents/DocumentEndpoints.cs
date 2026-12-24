@@ -1,6 +1,5 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
-using OpenTelemetry.Trace;
 using TenantRag.Api.Auth;
 using TenantRag.Application.Documents;
 using TenantRag.Domain.Documents;

@@ -54,7 +54,7 @@ builder
     .AddDbContextCheck<AppDbContext>("postgres", tags: ["ready"])
     .AddCheck<StorageHealthCheck>("storage", tags: ["ready"]);
 
-// Enums as text in JSON ("Ready", not 4), matching 05-api-contracts.md.
+// Enums as text in JSON ("Ready", not 4), matching 05-api-contracts.md. Numbers only as numbers:
 // the web default also reads "5" as 5, and OpenAPI would then type every number as number | string.
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
