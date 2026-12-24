@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Claims;
+using TenantRag.Api.RateLimiting;
 using TenantRag.Application.Auth;
 
 namespace TenantRag.Api.Auth;
@@ -17,6 +19,8 @@ public static class AuthEndpoints
 
     private static async Task<IResult> LoginAsync(
         LoginRequest request,
+        HttpContext httpContext,
+        RateLimits rateLimits,
         IAuthService authService,
         TokenIssuer tokenIssuer,
         CancellationToken cancellationToken
@@ -27,8 +31,24 @@ public static class AuthEndpoints
             return Results.ValidationProblem(
                 new Dictionary<string, string[]>
                 {
-                    ["crdentials"] = ["Email and password are required."],
+                    ["credentials"] = ["Email and password are required."],
                 }
+            );
+        }
+
+        // Before the password is checked: guessing gets 5 tries a minute (08 T6). The lockout after
+        // 10 failures stops slow guessing too.
+        var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString();
+        if (!rateLimits.TryLogin(ipAddress, request.Email))
+        {
+            httpContext.Response.Headers.RetryAfter = RateLimits.RetryAfterSeconds.ToString(
+                CultureInfo.InvariantCulture
+            );
+            return Results.Problem(
+                title: "Too many login attempts",
+                detail: "Wait a minute, then try again.",
+                statusCode: StatusCodes.Status429TooManyRequests,
+                extensions: new Dictionary<string, object?> { ["code"] = "rate_limited" }
             );
         }
 

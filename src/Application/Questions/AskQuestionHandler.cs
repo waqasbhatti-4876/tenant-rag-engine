@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using TenantRag.Application.Answers;
+using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
 using TenantRag.Application.Ingestion;
 using TenantRag.Application.Llm;
@@ -13,8 +14,8 @@ using TenantRag.Domain.Usage;
 namespace TenantRag.Application.Questions;
 
 /// <summary>
-/// Answers one question, start to end (04 §1): history → plan → embed → search → rerank → sources →
-/// streamed answer → save. Plain C#, no agent framework: the flow is fixed (04 §9).
+/// Answers one question, start to end (04 §1): budget → history → plan → embed → search → rerank →
+/// sources → streamed answer → save.
 /// The tenant comes from the scope, as everywhere.
 /// </summary>
 public sealed class AskQuestionHandler(
@@ -25,6 +26,7 @@ public sealed class AskQuestionHandler(
     ISourceLoader sourceLoader,
     ILlmClient llm,
     IChatStore chats,
+    ITenantBudget budget,
     TimeProvider timeProvider,
     ILogger<AskQuestionHandler> logger
 )
@@ -45,6 +47,8 @@ public sealed class AskQuestionHandler(
     public const string NoAnswer =
         "I can't answer this question. Please try asking it another way.";
 
+    public const string BudgetUsedUp =
+        "Your team's monthly AI budget is used up. Contact your admin.";
     public const string TelemetrySourceName = "TenantRag.Questions";
     private static readonly ActivitySource Telemetry = new(TelemetrySourceName);
 
@@ -191,6 +195,22 @@ public sealed class AskQuestionHandler(
             );
             Send(new AskDone(run.SessionId, cost, plan.Route));
         }
+
+        // First the monthly budget (07 §7), before anything is paid. Questions already running may still
+        // finish, so the budget can be passed by a few cents.
+        var spending = await budget.GetAsync(cancellationToken);
+        var usedPercent = (int)(spending.UsedShare * 100);
+        activity?.SetTag("ask.budget_used_percent", usedPercent);
+        if (spending.IsUsedUp)
+        {
+            logger.LogWarning("The monthly budget is used up: the question was refused.");
+            Send(new AskError(AskError.BudgetExceeded, BudgetUsedUp));
+            run.Saved = true; // nothing to save
+            return;
+        }
+
+        if (spending.IsNearlyUsedUp)
+            logger.LogWarning("{Percent}% of the monthly budget is used", usedPercent);
 
         // 0. A follow-up: the last messages of the chat help the rewrite ("and in 2023?").
         IReadOnlyList<ChatTurn> history = [];

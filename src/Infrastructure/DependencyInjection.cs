@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TenantRag.Application.Answers;
 using TenantRag.Application.Auth;
+using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
@@ -18,6 +19,7 @@ using TenantRag.Application.Retrieval;
 using TenantRag.Application.Tenancy;
 using TenantRag.Infrastructure.Answers;
 using TenantRag.Infrastructure.Auth;
+using TenantRag.Infrastructure.Budgets;
 using TenantRag.Infrastructure.Chat;
 using TenantRag.Infrastructure.Documents;
 using TenantRag.Infrastructure.Ingestion;
@@ -59,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<IHybridSearch, HybridSearch>();
         services.AddScoped<ISourceLoader, SourceLoader>();
         services.AddScoped<IChatStore, ChatStore>();
+        services.AddScoped<ITenantBudget, TenantBudget>();
 
         return services;
     }

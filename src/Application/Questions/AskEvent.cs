@@ -30,4 +30,6 @@ public sealed record AskError(string Code, string Message) : AskEvent
 {
     public const string InvalidRequest = "invalid_request";
     public const string Internal = "internal";
+    public const string RateLimited = "rate_limited";
+    public const string BudgetExceeded = "budget_exceeded";
 }

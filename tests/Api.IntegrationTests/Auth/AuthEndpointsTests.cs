@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using TenantRag.Api.Auth;
-using TenantRag.Infrastructure.Auth;
 
 namespace TenantRag.Api.IntegrationTests.Auth;
 
@@ -82,26 +81,28 @@ public sealed class AuthEndpointsTests(ApiFactory api) : IClassFixture<ApiFactor
     }
 
     [Fact]
-    public async Task Account_locks_after_too_many_failures_even_with_the_right_password()
+    public async Task The_sixth_login_in_a_minute_is_refused_even_with_the_right_password()
     {
         var (_, user) = await api.SeedUserAsync();
-
-        for (var i = 0; i < AuthService.MaxFailedAttempts; i++)
+        for (var i = 0; i < 5; i++)
         {
-            await _client.PostAsJsonAsync(
-                "/api/v1/auth/login",
-                new LoginRequest(user.Email, "wrong-password"),
-                Ct
-            );
+            var guess = await PostLoginAsync(user.Email, "wrong-password");
+            Assert.Equal(HttpStatusCode.Unauthorized, guess.StatusCode);
         }
 
-        var response = await _client.PostAsJsonAsync(
-            "/api/v1/auth/login",
-            new LoginRequest(user.Email, ApiFactory.Password),
-            Ct
-        );
+        var response = await PostLoginAsync(user.Email, ApiFactory.Password);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(60), response.Headers.RetryAfter?.Delta);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(Ct);
+        Assert.Equal("rate_limited", problem!.Extensions["code"]?.ToString());
+
+        // Someone else signs in as usual, from the same address.
+        var (_, other) = await api.SeedUserAsync();
+        Assert.Equal(
+            HttpStatusCode.OK,
+            (await PostLoginAsync(other.Email, ApiFactory.Password)).StatusCode
+        );
     }
 
     [Fact]
@@ -110,6 +111,11 @@ public sealed class AuthEndpointsTests(ApiFactory api) : IClassFixture<ApiFactor
         var response = await _client.GetAsync("/health/ready", Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    private Task<HttpResponseMessage> PostLoginAsync(string email, string password)
+    {
+        return _client.PostAsJsonAsync("/api/v1/auth/login", new LoginRequest(email, password), Ct);
     }
 
     private async Task<string> LoginAsync(string email)

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Logging.Abstractions;
 using TenantRag.Application.Answers;
+using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
 using TenantRag.Application.Ingestion;
 using TenantRag.Application.Llm;
@@ -21,6 +22,7 @@ public sealed class AskQuestionHandlerTests
     private readonly FakeSearch _search = new();
     private readonly FakeSourceLoader _sources = new();
     private readonly FakeChatStore _chats = new();
+    private readonly FakeBudget _budget = new();
     private readonly Guid _messageId = Guid.CreateVersion7();
 
     private CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -129,6 +131,30 @@ public sealed class AskQuestionHandlerTests
         var answer = _chats.Saved.Single().Answer!;
         Assert.Equal("Revenue was $5.2m [1] and costs fell.", answer.Text);
         Assert.Equal([1], answer.CitedSources.Select(s => s.Number));
+    }
+
+    [Fact]
+    public async Task A_used_up_budget_refuses_the_question_before_anything_is_paid()
+    {
+        _budget.Status = new BudgetStatus(10.02m, 10m);
+
+        var events = await AskAsync("What was revenue?");
+
+        var error = Assert.IsType<AskError>(Assert.Single(events));
+        Assert.Equal(AskError.BudgetExceeded, error.Code);
+        Assert.Null(_llm.PlanUserMessage);
+        Assert.Empty(_embeddings.Texts);
+        Assert.Empty(_chats.Saved);
+    }
+
+    [Fact]
+    public async Task A_nearly_used_up_budget_still_answers()
+    {
+        _budget.Status = new BudgetStatus(9.99m, 10m);
+
+        var events = await AskAsync("What was revenue?");
+
+        Assert.IsType<AskDone>(events[^1]);
     }
 
     [Fact]
@@ -348,6 +374,7 @@ public sealed class AskQuestionHandlerTests
             _sources,
             _llm,
             _chats,
+            _budget,
             TimeProvider.System,
             NullLogger<AskQuestionHandler>.Instance
         );
@@ -470,6 +497,14 @@ public sealed class AskQuestionHandlerTests
             Requested.AddRange(childIdsBestFirst);
             return Task.FromResult(Sources);
         }
+    }
+
+    private sealed class FakeBudget : ITenantBudget
+    {
+        public BudgetStatus Status { get; set; } = new(0.50m, 10m);
+
+        public Task<BudgetStatus> GetAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Status);
     }
 
     private sealed class FakeChatStore : IChatStore

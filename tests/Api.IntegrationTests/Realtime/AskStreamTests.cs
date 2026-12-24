@@ -8,6 +8,7 @@ using TenantRag.Api.Realtime;
 using TenantRag.Application.Answers;
 using TenantRag.Application.Questions;
 using TenantRag.Domain.Chunks;
+using TenantRag.Domain.Usage;
 using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.Auth;
 
@@ -212,6 +213,46 @@ public sealed class AskStreamTests(AskApiFactory api) : IClassFixture<AskApiFact
         var error = Assert.Single(events);
         Assert.Equal("error", error.Type);
         Assert.Equal(AskError.InvalidRequest, error.Data.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task The_eleventh_question_in_a_minute_is_refused()
+    {
+        var (_, user) = await api.SeedUserAsync();
+        await using var hub = await ConnectAsync(user);
+        for (var i = 0; i < 10; i++)
+            await AskAsync(hub, "   "); // blank questions count too, and cost nothing
+
+        var events = await AskAsync(hub, "What was revenue?");
+
+        var error = Assert.Single(events);
+        Assert.Equal("error", error.Type);
+        Assert.Equal(AskError.RateLimited, error.Data.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task A_tenant_that_used_up_its_budget_gets_no_answer()
+    {
+        var (tenant, user) = await api.SeedUserAsync(); // a budget of $10
+        await api.SeedAsync(
+            LlmCall.Create(
+                tenant.Id,
+                LlmPurpose.Answer,
+                "sonnet",
+                900,
+                60,
+                10.00m,
+                1500,
+                DateTimeOffset.UtcNow
+            )
+        );
+        await using var hub = await ConnectAsync(user);
+
+        var events = await AskAsync(hub, "What was revenue?");
+
+        var error = Assert.Single(events);
+        Assert.Equal("error", error.Type);
+        Assert.Equal(AskError.BudgetExceeded, error.Data.GetProperty("code").GetString());
     }
 
     [Fact]

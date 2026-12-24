@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using TenantRag.Api.Auth;
+using TenantRag.Api.RateLimiting;
 using TenantRag.Application.Questions;
 using TenantRag.Application.Tenancy;
 
@@ -38,6 +39,7 @@ public sealed class ChatHub : Hub
         AskRequest request,
         [FromServices] TenantContext tenantContext,
         [FromServices] AskQuestionHandler handler,
+        [FromServices] RateLimits rateLimits,
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
     {
@@ -54,6 +56,16 @@ public sealed class ChatHub : Hub
         );
         var showCost = Policies.TenantAdminRoles.Any(user.IsInRole);
         var seq = 0;
+        // Every question counts, also one that is refused later (07 §7).
+        if (!rateLimits.TryAsk(user.GetTenantId(), input.UserId))
+        {
+            var error = new AskError(
+                AskError.RateLimited,
+                "Too many questions at once. Try again ina minute."
+            );
+            yield return AskEnvelope.From(error, input.MessageId, ++seq, showCost);
+            yield break;
+        }
         await foreach (var item in handler.AskAsync(input, cancellationToken))
         {
             yield return AskEnvelope.From(item, input.MessageId, ++seq, showCost);

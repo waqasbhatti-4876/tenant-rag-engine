@@ -46,6 +46,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         }
 
         _services = new ServiceCollection()
+            .AddLogging() // services that log(AuthService) need an ILogger; nothing is written
             .AddInfrastructure(ConnectionStringFor("app_user", AppUserPassword))
             .BuildServiceProvider(validateScopes: true);
     }

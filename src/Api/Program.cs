@@ -8,6 +8,7 @@ using OpenTelemetry.Trace;
 using TenantRag.Api.Auth;
 using TenantRag.Api.Documents;
 using TenantRag.Api.Health;
+using TenantRag.Api.RateLimiting;
 using TenantRag.Api.Realtime;
 using TenantRag.Application.Documents;
 using TenantRag.Infrastructure;
@@ -69,6 +70,14 @@ var jwt = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOption
     ?? throw new InvalidOperationException("Configuration section 'Jwt' is missing.");
 
 builder.Services.AddSingleton<TokenIssuer>();
+
+// Logins and questions per minute (07 §7, 08 T6).
+builder
+    .Services.AddOptions<RateLimitOptions>()
+    .Bind(builder.Configuration.GetSection(RateLimitOptions.SectionName))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddSingleton<RateLimits>();
 builder
     .Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
