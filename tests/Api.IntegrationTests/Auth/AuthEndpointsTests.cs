@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Mvc;
 using TenantRag.Api.Auth;
+using TenantRag.Domain.Users;
 
 namespace TenantRag.Api.IntegrationTests.Auth;
 
@@ -103,6 +104,37 @@ public sealed class AuthEndpointsTests(ApiFactory api) : IClassFixture<ApiFactor
             HttpStatusCode.OK,
             (await PostLoginAsync(other.Email, ApiFactory.Password)).StatusCode
         );
+    }
+
+    [Fact]
+    public async Task Without_the_demo_there_are_no_demo_buttons_and_no_demo_login()
+    {
+        // The accounts of appsettings.Development.json are configured and the user exists: only
+        // Demo:Enabled (false in ApiFactory) stands in the way.
+        var (tenant, _) = await api.SeedUserAsync();
+        await api.SeedAsync(
+            User.Create(
+                tenant.Id,
+                "admin@northwind.demo",
+                "not-a-real-hash",
+                "Nadia",
+                UserRole.TenantAdmin,
+                DateTimeOffset.UtcNow
+            )
+        );
+
+        var accounts = await _client.GetFromJsonAsync<DemoAccountResponse[]>(
+            "/api/v1/auth/demo-accounts",
+            Ct
+        );
+        var login = await _client.PostAsJsonAsync(
+            "/api/v1/auth/demo-login",
+            new DemoLoginRequest("northwind"),
+            Ct
+        );
+
+        Assert.Empty(accounts!);
+        Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);
     }
 
     [Fact]

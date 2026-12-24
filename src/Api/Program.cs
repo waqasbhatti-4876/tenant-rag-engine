@@ -81,6 +81,11 @@ builder
     .ValidateDataAnnotations()
     .ValidateOnStart();
 builder.Services.AddSingleton<RateLimits>();
+
+// The demo buttons on the login page (05 §3). Off unless Demo:Enabled is true.
+builder
+    .Services.AddOptions<DemoOptions>()
+    .Bind(builder.Configuration.GetSection(DemoOptions.SectionName));
 builder
     .Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>

@@ -13,6 +13,7 @@ public sealed class OpenApiDocumentTests(ApiFactory api) : IClassFixture<ApiFact
     [InlineData("/api/v1/auth/me", "get", "200", "UserResponse")]
     [InlineData("/api/v1/documents", "get", "200", "DocumentPage")]
     [InlineData("/api/v1/documents", "post", "202", "UploadResponse")]
+    [InlineData("/api/v1/auth/demo-login", "post", "200", "LoginResponse")]
     public async Task Each_endpoint_names_its_response(
         string path,
         string method,

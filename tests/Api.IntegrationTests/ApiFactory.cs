@@ -32,7 +32,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 
     private readonly PostgresFixture _database = new();
 
-    public async ValueTask InitializeAsync() => await _database.InitializeAsync();
+    public virtual async ValueTask InitializeAsync() => await _database.InitializeAsync();
 
     /// <summary>The fake file store used in
     public InMemoryDocumentStorage Storage { get; } = new();
@@ -52,6 +52,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Parser:BaseUrl", "http://parser.test"); // never called: no test reaches the reranker over HTTP
         builder.UseSetting("Anthropic:ApiKey", "test-key"); // never called: no test asks Claude
         builder.UseSetting("OpenAI:ApiKey", "test-key"); // never called: no test embeds a question
+
+        // appsettings.Development.json turns the demo on; tests that need it use DemoApiFactory.
+        builder.UseSetting("Demo:Enabled", "false");
 
         builder.ConfigureTestServices(services =>
         {

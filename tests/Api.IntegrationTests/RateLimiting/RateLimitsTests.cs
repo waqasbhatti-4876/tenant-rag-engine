@@ -65,5 +65,16 @@ public sealed class RateLimitsTests : IDisposable
         Assert.True(_limits.TryLogin("10.0.0.2", "alice@acme.test"));
     }
 
+    [Fact]
+    public void Demo_logins_are_counted_per_address_apart_from_password_logins()
+    {
+        for (var i = 0; i < 5; i++)
+            Assert.True(_limits.TryDemoLogin("10.0.0.1"));
+
+        Assert.False(_limits.TryDemoLogin("10.0.0.1"));
+        Assert.True(_limits.TryDemoLogin("10.0.0.2"));
+        Assert.True(_limits.TryLogin("10.0.0.1", "alice@acme.test"));
+    }
+
     public void Dispose() => _limits.Dispose();
 }

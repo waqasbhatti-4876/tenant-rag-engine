@@ -50,6 +50,22 @@ public sealed class AuthServiceTests(PostgresFixture db) : IClassFixture<Postgre
         Assert.Equal(0, (await SavedAsync(user)).FailedLoginCount);
     }
 
+    [Fact]
+    public async Task A_demo_account_is_found_without_a_password_even_when_locked_out()
+    {
+        var user = await SeedUserAsync();
+        for (var i = 0; i < AuthService.MaxFailedAttempts; i++)
+            await LoginAsync(user.Email, "wrong-password");
+
+        await using var scope = db.CreateScope();
+        var auth = scope.ServiceProvider.GetRequiredService<IAuthService>();
+        var demoUser = await auth.FindDemoUserAsync(user.Email, Ct);
+
+        Assert.Equal(user.Id, demoUser!.Id);
+        Assert.Equal("Acme", demoUser.TenantName);
+        Assert.Null(await auth.FindDemoUserAsync("nobody@acme.test", Ct));
+    }
+
     /// <summary>A scope per attempt, as each login is its own request.</summary>
     private async Task<AuthenticatedUser?> LoginAsync(string email, string password)
     {

@@ -11,3 +11,5 @@ export type DocumentPage = Schemas['DocumentPage'];
 export type DocumentSummary = Schemas['DocumentSummary'];
 export type DocumentStatus = Schemas['DocumentStatus'];
 export type ProblemDetails = Schemas['ProblemDetails'];
+export type DemoAccount = Schemas['DemoAccountResponse'];
+export type DemoLoginRequest = Schemas['DemoLoginRequest'];

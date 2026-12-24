@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import type { LoginResponse } from '../api/api-types';
 import { AuthService, SESSION_KEY } from './auth.service';
+import { firstValueFrom } from 'rxjs';
 
 export const alice: LoginResponse = {
   accessToken: 'token-alice',
@@ -83,6 +84,35 @@ describe('AuthService', () => {
     expect(auth.isSignedIn()).toBe(false);
     expect(sessionStorage.getItem(SESSION_KEY)).toBeNull();
     expect(navigate).toHaveBeenCalledWith(['/login'], { queryParams: { returnUrl: '/chat' } });
+  });
+
+  it('enters the demo as a tenant, without a password', async () => {
+    const auth = TestBed.inject(AuthService);
+
+    const done = auth.signInAsDemo('northwind');
+    const request = http.expectOne('/api/v1/auth/demo-login');
+    expect(request.request.body).toEqual({ tenantSlug: 'northwind' });
+    request.flush(alice);
+    await done;
+
+    expect(auth.accessToken()).toBe('token-alice');
+    expect(sessionStorage.getItem(SESSION_KEY)).toContain('token-alice');
+  });
+
+  it('lists the demo tenants the Api offers', async () => {
+    const accounts = firstValueFrom(TestBed.inject(AuthService).demoAccounts());
+
+    http.expectOne('/api/v1/auth/demo-accounts').flush([{ tenantSlug: 'northwind', label: 'N' }]);
+
+    expect(await accounts).toEqual([{ tenantSlug: 'northwind', label: 'N' }]);
+  });
+
+  it('offers no demo when the Api cannot say', async () => {
+    const accounts = firstValueFrom(TestBed.inject(AuthService).demoAccounts());
+
+    http.expectOne('/api/v1/auth/demo-accounts').flush(null, { status: 0, statusText: 'Unknown' });
+
+    expect(await accounts).toEqual([]);
   });
 
   it('starts signed out when the stored session cannot be read', () => {

@@ -1,9 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth/auth.service';
 import { Alert, Button, Card, FormField, Input } from '../../shared/ui';
+
+/** What is signing in right now: the form, or the demo button of one tenant. */
+type Pending = { kind: 'password' } | { kind: 'demo'; tenantSlug: string };
 
 @Component({
   selector: 'app-login-page',
@@ -14,11 +18,11 @@ import { Alert, Button, Card, FormField, Input } from '../../shared/ui';
     <ui-card class="w-full max-w-sm">
       <h1 class="mb-6 text-xl font-semibold">Sign in</h1>
 
-      <form class="space-y-4" [formGroup]="form" (ngSubmit)="submit()" novalidate>
-        @if (error()) {
-          <ui-alert tone="error">{{ error() }}</ui-alert>
-        }
+      @if (error()) {
+        <ui-alert tone="error" class="mb-4">{{ error() }}</ui-alert>
+      }
 
+      <form class="space-y-4" [formGroup]="form" (ngSubmit)="submit()" novalidate>
         <ui-form-field label="Email">
           <input uiInput type="email" formControlName="email" autocomplete="username" />
         </ui-form-field>
@@ -32,8 +36,39 @@ import { Alert, Button, Card, FormField, Input } from '../../shared/ui';
           />
         </ui-form-field>
 
-        <button uiButton type="submit" class="w-full" [loading]="busy()">Sign in</button>
+        <button
+          uiButton
+          type="submit"
+          class="w-full"
+          [loading]="pending()?.kind === 'password'"
+          [disabled]="pending() !== null"
+        >
+          Sign in
+        </button>
       </form>
+
+      @if (demoAccounts().length > 0) {
+        <section class="mt-6 border-t border-line pt-6" aria-labelledby="demo-heading">
+          <h2 id="demo-heading" class="mb-3 text-sm text-ink-muted">
+            Or try the demo, no account needed:
+          </h2>
+          <div class="space-y-2">
+            @for (account of demoAccounts(); track account.tenantSlug) {
+              <button
+                uiButton
+                type="button"
+                variant="secondary"
+                class="w-full"
+                [loading]="isSigningInAs(account.tenantSlug)"
+                [disabled]="pending() !== null"
+                (click)="enterDemo(account.tenantSlug)"
+              >
+                Enter as {{ account.label }}
+              </button>
+            }
+          </div>
+        </section>
+      }
     </ui-card>
   `,
 })
@@ -44,7 +79,10 @@ export class LoginPage {
   /** From the query string (?returnUrl=/chat), bound by withComponentInputBinding. */
   readonly returnUrl = input<string>();
 
-  protected readonly busy = signal(false);
+  /** Empty when the demo is off: then the page shows no demo buttons. */
+  protected readonly demoAccounts = toSignal(this.auth.demoAccounts(), { initialValue: [] });
+
+  protected readonly pending = signal<Pending | null>(null);
   protected readonly error = signal<string | null>(null);
 
   protected readonly form = inject(NonNullableFormBuilder).group({
@@ -58,17 +96,30 @@ export class LoginPage {
       return;
     }
 
-    this.busy.set(true);
-    this.error.set(null);
+    const { email, password } = this.form.getRawValue();
+    await this.signIn({ kind: 'password' }, () => this.auth.signIn(email, password));
+  }
 
+  protected async enterDemo(tenantSlug: string): Promise<void> {
+    await this.signIn({ kind: 'demo', tenantSlug }, () => this.auth.signInAsDemo(tenantSlug));
+  }
+
+  protected isSigningInAs(tenantSlug: string): boolean {
+    const pending = this.pending();
+    return pending?.kind === 'demo' && pending.tenantSlug === tenantSlug;
+  }
+
+  /** One sign-in at a time: every button is disabled until this one has finished. */
+  private async signIn(what: Pending, signIn: () => Promise<void>): Promise<void> {
+    this.pending.set(what);
+    this.error.set(null);
     try {
-      const { email, password } = this.form.getRawValue();
-      await this.auth.signIn(email, password);
+      await signIn();
       await this.router.navigateByUrl(safeReturnUrl(this.returnUrl()));
     } catch (error) {
       this.error.set(messageFor(error));
     } finally {
-      this.busy.set(false);
+      this.pending.set(null);
     }
   }
 }
@@ -83,6 +134,8 @@ function messageFor(error: unknown): string {
     switch (error.status) {
       case 401:
         return 'Invalid email or password.';
+      case 404:
+        return 'This demo is not available right now.';
       case 429:
         return 'Too many attempts. Wait a minute, then try again.';
       case 0:

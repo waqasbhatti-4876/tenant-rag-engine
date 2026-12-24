@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Options;
 using TenantRag.Api.RateLimiting;
 using TenantRag.Application.Auth;
 
@@ -20,6 +21,15 @@ public static class AuthEndpoints
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
         group.MapGet("/me", MeAsync);
+
+        // The demo buttons: always mapped, so the OpenAPI document and the Angular types have them;
+        // with the demo off, the list is empty and every demo login gets 404.
+        group.MapGet("/demo-accounts", GetDemoAccounts).AllowAnonymous();
+        group
+            .MapPost("/demo-login", DemoLoginAsync)
+            .AllowAnonymous()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 
         return routes;
     }
@@ -50,15 +60,7 @@ public static class AuthEndpoints
         var ipAddress = httpContext.Connection.RemoteIpAddress?.ToString();
         if (!rateLimits.TryLogin(ipAddress, request.Email))
         {
-            httpContext.Response.Headers.RetryAfter = RateLimits.RetryAfterSeconds.ToString(
-                CultureInfo.InvariantCulture
-            );
-            return TypedResults.Problem(
-                title: "Too many login attempts",
-                detail: "Wait a minute, then try again.",
-                statusCode: StatusCodes.Status429TooManyRequests,
-                extensions: new Dictionary<string, object?> { ["code"] = "rate_limited" }
-            );
+            return TooManyAttempts(httpContext);
         }
 
         var user = await authService.LoginAsync(request.Email, request.Password, cancellationToken);
@@ -70,6 +72,53 @@ public static class AuthEndpoints
                 statusCode: StatusCodes.Status401Unauthorized,
                 extensions: new Dictionary<string, object?> { ["code"] = "invalid_credentials" }
             );
+        }
+
+        var (token, expiresIn) = tokenIssuer.Issue(user);
+        return TypedResults.Ok(new LoginResponse(token, expiresIn, UserResponse.From(user)));
+    }
+
+    private static Ok<DemoAccountResponse[]> GetDemoAccounts(IOptions<DemoOptions> options)
+    {
+        var demo = options.Value;
+        DemoAccountResponse[] accounts = demo.Enabled
+            ? [.. demo.Accounts.Select(a => new DemoAccountResponse(a.TenantSlug, a.Label))]
+            : [];
+        return TypedResults.Ok(accounts);
+    }
+
+    private static async Task<Results<Ok<LoginResponse>, ProblemHttpResult>> DemoLoginAsync(
+        DemoLoginRequest request,
+        HttpContext httpContext,
+        IOptions<DemoOptions> options,
+        RateLimits rateLimits,
+        IAuthService authService,
+        TokenIssuer tokenIssuer,
+        CancellationToken cancellationToken
+    )
+    {
+        var demo = options.Value;
+        if (!demo.Enabled)
+        {
+            return DemoUnavailable();
+        }
+
+        // Before anything else: each demo login costs a token, and later questions cost money.
+        if (!rateLimits.TryDemoLogin(httpContext.Connection.RemoteIpAddress?.ToString()))
+        {
+            return TooManyAttempts(httpContext);
+        }
+
+        // The browser only chooses the tenant; which user that means comes from the settings.
+        var account = demo.Accounts.FirstOrDefault(a =>
+            string.Equals(a.TenantSlug, request.TenantSlug, StringComparison.OrdinalIgnoreCase)
+        );
+        var user = account is null
+            ? null
+            : await authService.FindDemoUserAsync(account.Email, cancellationToken);
+        if (user is null)
+        {
+            return DemoUnavailable();
         }
 
         var (token, expiresIn) = tokenIssuer.Issue(user);
@@ -92,9 +141,33 @@ public static class AuthEndpoints
             ? TypedResults.Unauthorized()
             : TypedResults.Ok(UserResponse.From(user));
     }
+
+    private static ProblemHttpResult TooManyAttempts(HttpContext httpContext)
+    {
+        httpContext.Response.Headers.RetryAfter = RateLimits.RetryAfterSeconds.ToString(
+            CultureInfo.InvariantCulture
+        );
+        return TypedResults.Problem(
+            title: "Too many login attempts",
+            detail: "Wait a minute, then try again.",
+            statusCode: StatusCodes.Status429TooManyRequests,
+            extensions: new Dictionary<string, object?> { ["code"] = "rate_limited" }
+        );
+    }
+
+    private static ProblemHttpResult DemoUnavailable() =>
+        TypedResults.Problem(
+            title: "This demo is not available",
+            statusCode: StatusCodes.Status404NotFound,
+            extensions: new Dictionary<string, object?> { ["code"] = "demo_unavailable" }
+        );
 }
 
 public sealed record LoginRequest(string Email, string Password);
+
+public sealed record DemoLoginRequest(string TenantSlug);
+
+public sealed record DemoAccountResponse(string TenantSlug, string Label);
 
 public sealed record LoginResponse(string AccessToken, int ExpiresIn, UserResponse User);
 

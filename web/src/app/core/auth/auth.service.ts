@@ -1,8 +1,14 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import type { LoginRequest, LoginResponse, UserResponse } from '../api/api-types';
+import type {
+  DemoAccount,
+  DemoLoginRequest,
+  LoginRequest,
+  LoginResponse,
+  UserResponse,
+} from '../api/api-types';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { catchError, firstValueFrom, Observable, of } from 'rxjs';
 
 interface Session {
   accessToken: string;
@@ -50,14 +56,23 @@ export class AuthService {
       this.http.post<LoginResponse>('/api/v1/auth/login', body),
     );
 
-    const session: Session = {
-      accessToken: response.accessToken,
-      expiresAt: Date.now() + response.expiresIn * 1000,
-      user: response.user,
-    };
+    this.start(response);
+  }
 
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    this.session.set(session);
+  /** Signs in as a demo tenant's account, no password (05 §3). Throws like signIn (404, 429). */
+  async signInAsDemo(tenantSlug: string): Promise<void> {
+    const body: DemoLoginRequest = { tenantSlug };
+    const response = await firstValueFrom(
+      this.http.post<LoginResponse>('/api/v1/auth/demo-login', body),
+    );
+    this.start(response);
+  }
+
+  /** The demo buttons for the login page: none when the demo is off or the Api cannot be reached. */
+  demoAccounts(): Observable<DemoAccount[]> {
+    return this.http
+      .get<DemoAccount[]>('/api/v1/auth/demo-accounts')
+      .pipe(catchError(() => of<DemoAccount[]>([])));
   }
 
   /** Forgets the token and goes to the login page; returnUrl brings the user back after signing in. */
@@ -66,6 +81,16 @@ export class AuthService {
     void this.router.navigate(['/login'], {
       queryParams: returnUrl ? { returnUrl } : {},
     });
+  }
+
+  private start(response: LoginResponse): void {
+    const session: Session = {
+      accessToken: response.accessToken,
+      expiresAt: Date.now() + response.expiresIn * 1000,
+      user: response.user,
+    };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    this.session.set(session);
   }
 
   private clear(): void {

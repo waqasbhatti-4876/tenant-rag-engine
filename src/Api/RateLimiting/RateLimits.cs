@@ -47,6 +47,12 @@ public sealed class RateLimits : IDisposable
     public bool TryLogin(string? ipAddress, string email) =>
         TryAcquire(_logins, $"{ipAddress}|{email.Trim().ToLowerInvariant()}");
 
+    /// <summary>
+    /// One demo login, counted per IP address: it needs no password, so the address is all there
+    /// is to count. Shares the login limit's number, in its own partitions.
+    /// </summary>
+    public bool TryDemoLogin(string? ipAddress) => TryAcquire(_logins, $"demo|{ipAddress}");
+
     /// <summary>One question, counted for the user and for the tenant (07 §7).</summary>
     public bool TryAsk(Guid tenantId, Guid userId) =>
         TryAcquire(_questions, new Question(tenantId, userId));
