@@ -420,6 +420,15 @@ public sealed class AskQuestionHandler(
         public decimal Cost => Calls.Sum(c => c.Usage.CostUsd);
 
         public ChatExchange ToExchange(ChatAnswer? answer) =>
-            new(SessionId, Input.SessionId is null, Input.UserId, Question, askedAt, answer, Calls);
+            new(
+                SessionId,
+                Input.SessionId is null,
+                Input.UserId,
+                Question,
+                askedAt,
+                answer,
+                Calls,
+                Input.ClientMessageId
+            );
     }
 }

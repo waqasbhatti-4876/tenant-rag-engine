@@ -1,11 +1,12 @@
+using TenantRag.Application.Questions;
 using TenantRag.Domain.Chat;
 using TenantRag.Domain.Chunks;
 
 namespace TenantRag.Application.Chat;
 
 /// <summary>
-/// The user's chats, for the REST endpoints (05 §5): list, show again, delete. A chat belongs to the
-/// user who started it: same tenant is not enough.
+/// The user's saved chats: for the REST endpoints (05 §5), list, show again, delete; and for a retry
+/// of a question (05 §6.1). A chat belongs to the user who started it: same tenant is not enough.
 /// </summary>
 public interface IChatSessions
 {
@@ -24,6 +25,17 @@ public interface IChatSessions
         CancellationToken cancellationToken
     );
 
+    /// <summary>
+    /// The saved answer to a question the browser asks again with the same clientMessageId (a retry
+    /// after a dropped connection, 05 §6.1).
+    /// </summary>
+    /// <returns>Null when there is none: the first try was stopped or failed, or the id is someone else's.</returns>
+    Task<SavedAnswer?> FindAnswerAsync(
+        Guid clientMessageId,
+        Guid userId,
+        CancellationToken cancellationToken
+    );
+
     /// <summary>Deletes the chat with its messages; what it cost stays (07 §7).</summary>
     /// <returns>False when the user has no chat with this id.</returns>
     Task<bool> DeleteAsync(Guid sessionId, Guid userId, CancellationToken cancellationToken);
@@ -37,6 +49,16 @@ public sealed record ChatHistoryMessage(
     MessageRole Role,
     string Content,
     DateTimeOffset CreatedAt,
+    IReadOnlyList<SavedCitation> Citations
+);
+
+/// <summary>An answer as saved, with what it cost when it was asked the first time.</summary>
+public sealed record SavedAnswer(
+    Guid MessageId,
+    Guid SessionId,
+    string Text,
+    QuestionRoute Route,
+    decimal CostUsd,
     IReadOnlyList<SavedCitation> Citations
 );
 

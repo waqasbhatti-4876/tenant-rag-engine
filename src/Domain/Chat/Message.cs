@@ -18,6 +18,12 @@ public sealed class Message : Entity, ITenantOwned
 
     /// <summary>The answer prompt, e.g. answer.v1, so eval scores can be compared across prompt changes. Null when no model wrote the answer.</summary>
     public string? PromptVersion { get; private set; }
+
+    /// <summary>
+    /// On an answer: the id the browser gave its question. A retry of the question (same id, after a
+    /// dropped connection) gets this answer again instead of a second, paid one (05 §6.1).
+    /// </summary>
+    public Guid? ClientMessageId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
     private Message() { } // used by EF Core
@@ -46,6 +52,7 @@ public sealed class Message : Entity, ITenantOwned
     }
 
     /// <param name="id">The id the browser already has from the stream (done.messageId).</param>
+    /// <param name="clientMessageId">The browser's id for the question, when it sent one.</param>
     public static Message FromAssistant(
         Guid id,
         Guid tenantId,
@@ -53,7 +60,8 @@ public sealed class Message : Entity, ITenantOwned
         string answer,
         string route,
         string? promptVersion,
-        DateTimeOffset now
+        DateTimeOffset now,
+        Guid? clientMessageId = null
     )
     {
         if (id == Guid.Empty)
@@ -63,6 +71,7 @@ public sealed class Message : Entity, ITenantOwned
         var message = Create(id, tenantId, sessionId, MessageRole.Assistant, answer, now);
         message.Route = route;
         message.PromptVersion = promptVersion;
+        message.ClientMessageId = clientMessageId;
         return message;
     }
 

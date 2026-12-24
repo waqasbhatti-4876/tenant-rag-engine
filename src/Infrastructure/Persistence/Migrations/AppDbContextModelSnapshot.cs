@@ -67,6 +67,10 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("ClientMessageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_message_id");
+
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text")
@@ -104,11 +108,12 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_messages");
 
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_messages_tenant_id");
-
                     b.HasIndex("SessionId", "CreatedAt")
                         .HasDatabaseName("ix_messages_session_id_created_at");
+
+                    b.HasIndex("TenantId", "ClientMessageId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_messages_tenant_id_client_message_id");
 
                     b.ToTable("messages", (string)null);
                 });

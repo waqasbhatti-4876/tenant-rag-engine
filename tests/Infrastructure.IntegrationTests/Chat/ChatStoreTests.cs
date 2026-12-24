@@ -254,6 +254,20 @@ public sealed class ChatStoreTests(PostgresFixture db)
     }
 
     [Fact]
+    public async Task A_question_is_answered_once_however_often_it_is_asked()
+    {
+        // A retry that came while the first answer was still running: both answers are written.
+        var clientMessageId = Guid.CreateVersion7();
+        var first = Exchange(Guid.CreateVersion7(), isNew: true, "What was revenue?", Now);
+        var second = Exchange(Guid.CreateVersion7(), isNew: true, "What was revenue?", Now);
+        await SaveAsAcme(first with { ClientMessageId = clientMessageId });
+
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            SaveAsAcme(second with { ClientMessageId = clientMessageId })
+        );
+    }
+
+    [Fact]
     public async Task Deleting_a_chat_keeps_what_it_cost()
     {
         var exchange = Exchange(Guid.CreateVersion7(), isNew: true, "What was revenue?", Now);

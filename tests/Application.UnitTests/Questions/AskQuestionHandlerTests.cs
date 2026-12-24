@@ -59,6 +59,17 @@ public sealed class AskQuestionHandlerTests
     }
 
     [Fact]
+    public async Task The_browser_id_of_the_question_is_saved_with_the_answer()
+    {
+        _llm.Answer = ["Revenue was $5.2m [1]."];
+        var clientMessageId = Guid.CreateVersion7();
+
+        await AskAsync("What was revenue?", clientMessageId: clientMessageId);
+
+        Assert.Equal(clientMessageId, Assert.Single(_chats.Saved).ClientMessageId);
+    }
+
+    [Fact]
     public async Task The_question_the_answer_its_citations_and_every_paid_call_are_saved()
     {
         _llm.Answer = ["Revenue was $5.2m [1]."];
@@ -354,13 +365,22 @@ public sealed class AskQuestionHandlerTests
         return (done.CostUsd, done.Route);
     }
 
-    private AskInput Input(string? question, Guid? sessionId = null) =>
-        new(User, sessionId, _messageId, question);
+    private AskInput Input(
+        string? question,
+        Guid? sessionId = null,
+        Guid? clientMessageId = null
+    ) => new(User, sessionId, _messageId, question, clientMessageId);
 
-    private async Task<List<AskEvent>> AskAsync(string? question, Guid? sessionId = null)
+    private async Task<List<AskEvent>> AskAsync(
+        string? question,
+        Guid? sessionId = null,
+        Guid? clientMessageId = null
+    )
     {
         var events = new List<AskEvent>();
-        await foreach (var item in Handler().AskAsync(Input(question, sessionId), Ct))
+        await foreach (
+            var item in Handler().AskAsync(Input(question, sessionId, clientMessageId), Ct)
+        )
             events.Add(item);
         return events;
     }

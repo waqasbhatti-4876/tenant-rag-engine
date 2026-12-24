@@ -203,6 +203,78 @@ public sealed class AskStreamTests(AskApiFactory api) : IClassFixture<AskApiFact
     }
 
     [Fact]
+    public async Task A_retry_gets_the_answer_saved_meanwhile_again_at_no_cost()
+    {
+        var (_, user) = await api.SeedUserAsync(UserRole.TenantAdmin);
+        var document = await SeedReportAsync(user);
+        api.Llm.Reset(["Revenue was $5.2m [1]."]);
+        var clientMessageId = Guid.CreateVersion7();
+        List<Envelope> first;
+        await using (var lost = await ConnectAsync(user))
+            first = await AskAsync(lost, "What was revenue?", clientMessageId: clientMessageId);
+        api.Llm.Reset(["Should not be asked [1]."]);
+        await using var hub = await ConnectAsync(user); // connected again
+
+        var events = await AskAsync(hub, "What was revenue?", clientMessageId: clientMessageId);
+
+        Assert.Equal(["token", "citation", "done"], events.Select(e => e.Type));
+        Assert.Equal([1, 2, 3], events.Select(e => e.Seq));
+        Assert.All(events, e => Assert.Equal(first[^1].MessageId, e.MessageId));
+        Assert.Equal("Revenue was $5.2m [1].", events[0].Data.GetProperty("text").GetString());
+        Assert.Equal(document.Id, events[1].Data.GetProperty("documentId").GetGuid());
+        var done = events[2].Data;
+        var sessionId = first[^1].Data.GetProperty("sessionId").GetGuid();
+        Assert.Equal(sessionId, done.GetProperty("sessionId").GetGuid());
+        Assert.Equal(first[^1].MessageId, done.GetProperty("messageId").GetGuid());
+        Assert.Equal(0.0041m, done.GetProperty("costUsd").GetDecimal()); // what it cost the first time
+        Assert.Equal("lookup", done.GetProperty("route").GetString());
+        var (messages, calls) = await api.QueryAsync(async db =>
+            (
+                await db
+                    .Messages.IgnoreQueryFilters()
+                    .CountAsync(m => m.SessionId == sessionId, Ct),
+                await db
+                    .LlmCalls.IgnoreQueryFilters()
+                    .CountAsync(c => c.TenantId == user.TenantId, Ct)
+            )
+        );
+        Assert.Equal((2, 3), (messages, calls)); // saved once, paid once
+    }
+
+    [Fact]
+    public async Task A_retry_of_an_answer_that_was_not_saved_is_answered()
+    {
+        var (_, user) = await api.SeedUserAsync();
+        await SeedReportAsync(user);
+        api.Llm.Reset(["Revenue was "], hang: true);
+        var clientMessageId = Guid.CreateVersion7();
+        await using var hub = await ConnectAsync(user);
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (
+                var item in Stream(
+                    hub,
+                    "What was revenue?",
+                    stop.Token,
+                    clientMessageId: clientMessageId
+                )
+            )
+            {
+                if (item.Type == "token")
+                    await stop.CancelAsync(); // the connection dropped mid-answer
+            }
+        });
+        await api.Llm.Cancelled.Task.WaitAsync(Timeout, Ct);
+        api.Llm.Reset(["Revenue was $5.2m [1]."]);
+
+        var events = await AskAsync(hub, "What was revenue?", clientMessageId: clientMessageId);
+
+        Assert.Equal("step", events[0].Type); // answered from the start
+        Assert.Equal("done", events[^1].Type);
+    }
+
+    [Fact]
     public async Task A_blank_question_gets_an_error_event()
     {
         var (_, user) = await api.SeedUserAsync();
@@ -318,25 +390,28 @@ public sealed class AskStreamTests(AskApiFactory api) : IClassFixture<AskApiFact
     private async Task<List<Envelope>> AskAsync(
         HubConnection hub,
         string question,
-        Guid? sessionId = null
+        Guid? sessionId = null,
+        Guid? clientMessageId = null
     )
     {
         var events = new List<Envelope>();
-        await foreach (var item in Stream(hub, question, Ct, sessionId))
+        await foreach (var item in Stream(hub, question, Ct, sessionId, clientMessageId))
             events.Add(item);
         return events;
     }
 
+    /// <summary>Asks once. Each question gets its own clientMessageId, unless it is a retry.</summary>
     private static IAsyncEnumerable<Envelope> Stream(
         HubConnection hub,
         string question,
         CancellationToken cancellationToken,
-        Guid? sessionId = null
+        Guid? sessionId = null,
+        Guid? clientMessageId = null
     )
     {
         return hub.StreamAsync<Envelope>(
             "Ask",
-            new AskRequest(question, sessionId, Guid.CreateVersion7()),
+            new AskRequest(question, sessionId, clientMessageId ?? Guid.CreateVersion7()),
             cancellationToken
         );
     }

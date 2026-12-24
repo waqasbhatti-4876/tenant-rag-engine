@@ -2,11 +2,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TenantRag.Application.Answers;
 using TenantRag.Application.Chat;
+using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
 using TenantRag.Domain.Chat;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
+using TenantRag.Domain.Usage;
 using TenantRag.Domain.Users;
 using TenantRag.Infrastructure.IntegrationTests.Fixtures;
 
@@ -185,12 +187,51 @@ public sealed class ChatSessionsTests(PostgresFixture db)
         );
     }
 
+    [Fact]
+    public async Task A_retry_finds_the_saved_answer_with_its_sources_and_what_it_cost()
+    {
+        var clientMessageId = Guid.CreateVersion7();
+        var session = await AskAsync(_alice, null, "What was revenue?", Now, clientMessageId);
+        await AskAsync(_alice, session, "And in 2023?", Now.AddMinutes(1), Guid.CreateVersion7());
+
+        var answer = await AsAcme(s => s.FindAnswerAsync(clientMessageId, _alice.Id, Ct));
+
+        var messages = await AsAcme(s => s.LoadMessagesAsync(session, _alice.Id, Ct));
+        Assert.NotNull(answer);
+        Assert.Equal(
+            (messages![1].Id, session, "Answer to What was revenue? [1].", QuestionRoute.Lookup),
+            (answer.MessageId, answer.SessionId, answer.Text, answer.Route)
+        );
+        Assert.Equal(0.0021m, answer.CostUsd); // this answer's calls, not the whole chat's
+        var citation = Assert.Single(answer.Citations);
+        Assert.Equal(
+            (1, _report.Id, "report.pdf", 4, "Revenue was $5.2m."),
+            (citation.N, citation.DocumentId, citation.FileName, citation.Page, citation.Snippet)
+        );
+    }
+
+    [Fact]
+    public async Task Nobody_else_finds_an_answer_by_its_client_message_id()
+    {
+        var clientMessageId = Guid.CreateVersion7();
+        await AskAsync(_alice, null, "What was revenue?", Now, clientMessageId);
+
+        var carol = await AsAcme(s => s.FindAnswerAsync(clientMessageId, _carol.Id, Ct));
+        var bobAsAlice = await As(_globex, s => s.FindAnswerAsync(clientMessageId, _alice.Id, Ct));
+        var unknown = await AsAcme(s => s.FindAnswerAsync(Guid.CreateVersion7(), _alice.Id, Ct));
+
+        Assert.Null(carol);
+        Assert.Null(bobAsAlice);
+        Assert.Null(unknown);
+    }
+
     /// <summary>Saves a question and its answer as the hub does, and returns the chat's id.</summary>
     private async Task<Guid> AskAsync(
         User user,
         Guid? sessionId,
         string question,
         DateTimeOffset askedAt,
+        Guid? clientMessageId = null,
         DateTimeOffset? answeredAt = null,
         Source? source = null
     )
@@ -222,7 +263,14 @@ public sealed class ChatSessionsTests(PostgresFixture db)
                 ],
                 answeredAt ?? askedAt.AddSeconds(2)
             ),
-            []
+            [
+                new ModelCall(LlmPurpose.Route, new LlmUsage("haiku", 800, 45, 0, 0, 0.0001m, 900)),
+                new ModelCall(
+                    LlmPurpose.Answer,
+                    new LlmUsage("sonnet", 900, 60, 0, 0, 0.002m, 1500)
+                ),
+            ],
+            clientMessageId
         );
 
         await using var scope = db.CreateScope(user.TenantId);

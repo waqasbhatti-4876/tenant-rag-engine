@@ -25,6 +25,7 @@ public interface IChatStore
 /// <param name="IsNewSession">True for the first question of a chat: the chat is created with it.</param>
 /// <param name="Answer">Null when the answer was stopped or failed: then only the paid calls are saved.</param>
 /// <param name="Calls">Every paid call, also those of a stopped answer: they count towards the budget.</param>
+/// <param name="ClientMessageId">The browser's id for the question: saved with the answer, so a retry finds it.</param>
 public sealed record ChatExchange(
     Guid SessionId,
     bool IsNewSession,
@@ -32,7 +33,8 @@ public sealed record ChatExchange(
     string Question,
     DateTimeOffset AskedAt,
     ChatAnswer? Answer,
-    IReadOnlyList<ModelCall> Calls
+    IReadOnlyList<ModelCall> Calls,
+    Guid? ClientMessageId = null
 );
 
 /// <param name="MessageId">The id the browser already has from the stream.</param>

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TenantRag.Application.Answers;
 using TenantRag.Application.Chat;
+using TenantRag.Application.Questions;
 using TenantRag.Domain.Chat;
 using TenantRag.Infrastructure.Persistence;
 
@@ -43,7 +44,75 @@ public sealed class ChatSessions(AppDbContext db) : IChatSessions
             .ThenBy(m => m.Role == MessageRole.Assistant)
             .ToListAsync(cancellationToken);
 
-        var messageIds = messages.Select(m => m.Id).ToList();
+        var citations = await LoadCitationsAsync(
+            messages.Select(m => m.Id).ToList(),
+            cancellationToken
+        );
+
+        return messages
+            .Select(m => new ChatHistoryMessage(
+                m.Id,
+                m.Role,
+                m.Content,
+                m.CreatedAt,
+                citations[m.Id].ToList()
+            ))
+            .ToList();
+    }
+
+    public async Task<SavedAnswer?> FindAnswerAsync(
+        Guid clientMessageId,
+        Guid userId,
+        CancellationToken cancellationToken
+    )
+    {
+        var answer = await (
+            from m in db.Messages.AsNoTracking()
+            where m.ClientMessageId == clientMessageId
+            join s in db.ChatSessions on m.SessionId equals s.Id
+            where s.UserId == userId
+            select new
+            {
+                m.Id,
+                m.SessionId,
+                m.Content,
+                m.Route,
+                CostUsd = db.LlmCalls.Where(c => c.MessageId == m.Id).Sum(c => c.CostUsd),
+            }
+        ).SingleOrDefaultAsync(cancellationToken);
+        if (answer is null)
+            return null;
+
+        var citations = await LoadCitationsAsync([answer.Id], cancellationToken);
+        return new SavedAnswer(
+            answer.Id,
+            answer.SessionId,
+            answer.Content,
+            Enum.Parse<QuestionRoute>(answer.Route!),
+            answer.CostUsd,
+            citations[answer.Id].ToList()
+        );
+    }
+
+    public async Task<bool> DeleteAsync(
+        Guid sessionId,
+        Guid userId,
+        CancellationToken cancellationToken
+    )
+    {
+        // Messages and citations go with the chat (cascade); its llm_calls stay, with no message.
+        var deleted = await db
+            .ChatSessions.Where(s => s.Id == sessionId && s.UserId == userId)
+            .ExecuteDeleteAsync(cancellationToken);
+        return deleted > 0;
+    }
+
+    /// <summary>The citations of these answers, in the shape of the live ones, by answer.</summary>
+    private async Task<ILookup<Guid, SavedCitation>> LoadCitationsAsync(
+        List<Guid> messageIds,
+        CancellationToken cancellationToken
+    )
+    {
         // Left joins: a deleted document leaves the citation with no document and no chunk.
         var citations = await (
             from c in db.MessageCitations.AsNoTracking()
@@ -70,7 +139,7 @@ public sealed class ChatSessions(AppDbContext db) : IChatSessions
             }
         ).ToListAsync(cancellationToken);
 
-        var byMessage = citations.ToLookup(
+        return citations.ToLookup(
             c => c.MessageId,
             c => new SavedCitation(
                 c.Ordinal,
@@ -81,28 +150,5 @@ public sealed class ChatSessions(AppDbContext db) : IChatSessions
                 c.SectionStart is null ? null : Citation.SnippetOf(c.SectionStart)
             )
         );
-
-        return messages
-            .Select(m => new ChatHistoryMessage(
-                m.Id,
-                m.Role,
-                m.Content,
-                m.CreatedAt,
-                byMessage[m.Id].ToList()
-            ))
-            .ToList();
-    }
-
-    public async Task<bool> DeleteAsync(
-        Guid sessionId,
-        Guid userId,
-        CancellationToken cancellationToken
-    )
-    {
-        // Messages and citations go with the chat (cascade); its llm_calls stay, with no message.
-        var deleted = await db
-            .ChatSessions.Where(s => s.Id == sessionId && s.UserId == userId)
-            .ExecuteDeleteAsync(cancellationToken);
-        return deleted > 0;
     }
 }

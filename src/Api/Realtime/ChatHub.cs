@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using TenantRag.Api.Auth;
 using TenantRag.Api.RateLimiting;
+using TenantRag.Application.Chat;
 using TenantRag.Application.Questions;
 using TenantRag.Application.Tenancy;
 
@@ -39,6 +40,7 @@ public sealed class ChatHub : Hub
         AskRequest request,
         [FromServices] TenantContext tenantContext,
         [FromServices] AskQuestionHandler handler,
+        [FromServices] IChatSessions chats,
         [FromServices] RateLimits rateLimits,
         [EnumeratorCancellation] CancellationToken cancellationToken
     )
@@ -52,7 +54,8 @@ public sealed class ChatHub : Hub
             user.GetUserId(),
             request.SessionId,
             Guid.CreateVersion7(),
-            request.Text
+            request.Text,
+            request.ClientMessageId
         );
         var showCost = Policies.TenantAdminRoles.Any(user.IsInRole);
         var seq = 0;
@@ -64,6 +67,19 @@ public sealed class ChatHub : Hub
                 "Too many questions at once. Try again in a minute."
             );
             yield return AskEnvelope.From(error, input.MessageId, ++seq, showCost);
+            yield break;
+        }
+
+        // A retry after a dropped connection: the server may have finished and saved the answer
+        // before it noticed. Then that answer is sent again, instead of a second, paid one.
+        if (
+            input.ClientMessageId is { } clientMessageId
+            && await chats.FindAnswerAsync(clientMessageId, input.UserId, cancellationToken)
+                is { } saved
+        )
+        {
+            foreach (var envelope in AskEnvelope.Replay(saved, showCost))
+                yield return envelope;
             yield break;
         }
         await foreach (var item in handler.AskAsync(input, cancellationToken))

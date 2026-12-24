@@ -83,7 +83,8 @@ public sealed class ChatStore(
                     answer.Text,
                     answer.Route.ToString(),
                     answer.PromptVersion,
-                    answer.AnsweredAt
+                    answer.AnsweredAt,
+                    exchange.ClientMessageId
                 )
             );
 
