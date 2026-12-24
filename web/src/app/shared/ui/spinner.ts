@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
+/** A spinning ring. Decorative: the element that is busy sets aria-busy. */
 @Component({
   selector: 'ui-spinner',
   changeDetection: ChangeDetectionStrategy.OnPush,
