@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
+
 using TenantRag.Api.Auth;
 using TenantRag.Api.RateLimiting;
 using TenantRag.Application.Questions;
@@ -61,7 +63,7 @@ public sealed class ChatHub : Hub
         {
             var error = new AskError(
                 AskError.RateLimited,
-                "Too many questions at once. Try again ina minute."
+                "Too many questions at once. Try again in a minute."
             );
             yield return AskEnvelope.From(error, input.MessageId, ++seq, showCost);
             yield break;

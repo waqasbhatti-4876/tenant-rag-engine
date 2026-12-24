@@ -13,3 +13,7 @@ export type DocumentStatus = Schemas['DocumentStatus'];
 export type ProblemDetails = Schemas['ProblemDetails'];
 export type DemoAccount = Schemas['DemoAccountResponse'];
 export type DemoLoginRequest = Schemas['DemoLoginRequest'];
+export type ChatSessionSummary = Schemas['ChatSessionSummary'];
+export type ChatHistoryMessage = Schemas['ChatHistoryMessage'];
+export type MessageRole = Schemas['MessageRole'];
+export type SavedCitation = Schemas['SavedCitation'];

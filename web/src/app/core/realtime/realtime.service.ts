@@ -5,9 +5,10 @@ import {
   HubConnectionState,
   LogLevel,
 } from '@microsoft/signalr';
-import { Subject } from 'rxjs';
+import { Observable, Subject } from 'rxjs';
 import type { DocumentStatus } from '../api/api-types';
 import { AuthService } from '../auth/auth.service';
+import { AskEvent, AskRequest } from './ask-events';
 
 /** The hub of 05 §6. Not in the OpenAPI document, so this type is written by hand (05 §6.3). */
 export const HUB_PATH = '/hubs/chat';
@@ -40,7 +41,7 @@ export const HUB_CONNECTION_FACTORY = new InjectionToken<(token: () => string) =
 
 /**
  * The one SignalR connection of the app (06 §1): opened while someone is signed in, closed at
- * sign-out. Document status today; the chat's streamed answers later use the same connection.
+ * sign-out. Document status for the tenant, and the streamed answers of the chat.
  */
 @Injectable({ providedIn: 'root' })
 export class RealtimeService {
@@ -72,6 +73,40 @@ export class RealtimeService {
         }
         return undefined;
       });
+    });
+  }
+
+  /**
+   * Asks a question (05 §6.1). Unsubscribing (Stop) cancels the answer on the server, which
+   * stops the Claude call. Fails at once without a connection; a lost connection fails it too.
+   */
+  ask(request: AskRequest): Observable<AskEvent> {
+    return new Observable<AskEvent>((subscriber) => {
+      const connection = this.connection;
+      if (connection?.state !== HubConnectionState.Connected) {
+        subscriber.error(new Error('Not connected.'));
+        return undefined;
+      }
+
+      let finished = false;
+      const stream = connection.stream<AskEvent>('Ask', request).subscribe({
+        next: (event) => subscriber.next(event),
+        error: (error: unknown) => {
+          finished = true;
+          subscriber.error(error);
+        },
+        complete: () => {
+          finished = true;
+          subscriber.complete();
+        },
+      });
+
+      // Only an answer still running needs cancelling.
+      return () => {
+        if (!finished) {
+          stream.dispose();
+        }
+      };
     });
   }
 

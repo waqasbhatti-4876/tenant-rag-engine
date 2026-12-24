@@ -1,5 +1,16 @@
-import { Routes } from '@angular/router';
+import { Routes, UrlMatchResult, UrlSegment } from '@angular/router';
 import { signedInGuard, signedOutGuard } from './core/auth/auth.guards';
+
+/**
+ * /chat and /chat/:sessionId as one route, so the page stays when a new chat gets its id after the
+ * first answer (two routes would build the page again, and load the chat that is already shown).
+ */
+export function chatMatcher(segments: UrlSegment[]): UrlMatchResult | null {
+  if (segments[0]?.path !== 'chat' || segments.length > 2) {
+    return null;
+  }
+  return { consumed: segments, posParams: segments[1] ? { sessionId: segments[1] } : {} };
+}
 
 // Every page is lazy-loaded: the login page does not download the chat (06 §2).
 export const routes: Routes = [
@@ -22,7 +33,7 @@ export const routes: Routes = [
           import('./features/documents/documents.page').then((m) => m.DocumentsPage),
       },
       {
-        path: 'chat',
+        matcher: chatMatcher,
         title: 'Chat · TenantRAG',
         loadComponent: () => import('./features/chat/chat.page').then((m) => m.ChatPage),
       },
