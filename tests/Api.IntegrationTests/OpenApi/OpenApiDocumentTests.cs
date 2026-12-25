@@ -15,6 +15,7 @@ public sealed class OpenApiDocumentTests(ApiFactory api) : IClassFixture<ApiFact
     [InlineData("/api/v1/documents", "post", "202", "UploadResponse")]
     [InlineData("/api/v1/auth/demo-login", "post", "200", "LoginResponse")]
     [InlineData("/api/v1/admin/usage", "get", "200", "UsageReport")]
+    [InlineData("/api/v1/admin/evals/golden-questions", "put", "200", "GoldenImportResponse")]
     public async Task Each_endpoint_names_its_response(
         string path,
         string method,
@@ -42,6 +43,7 @@ public sealed class OpenApiDocumentTests(ApiFactory api) : IClassFixture<ApiFact
     [Theory]
     [InlineData("/api/v1/chat/sessions", "ChatSessionSummary")]
     [InlineData("/api/v1/chat/sessions/{id}/messages", "ChatHistoryMessage")]
+    [InlineData("/api/v1/admin/evals/golden-questions", "GoldenQuestionView")]
     public async Task Each_list_names_its_items(string path, string schema)
     {
         var document = await GetDocumentAsync();

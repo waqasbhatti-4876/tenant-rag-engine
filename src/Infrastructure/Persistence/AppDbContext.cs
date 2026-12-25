@@ -5,6 +5,7 @@ using TenantRag.Domain.Chat;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Common;
 using TenantRag.Domain.Documents;
+using TenantRag.Domain.Evals;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Usage;
 using TenantRag.Domain.Users;
@@ -26,6 +27,7 @@ public sealed class AppDbContext(
     public DbSet<ChatSession> ChatSessions => Set<ChatSession>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<MessageCitation> MessageCitations => Set<MessageCitation>();
+    public DbSet<GoldenQuestion> GoldenQuestions => Set<GoldenQuestion>();
 
     // Read by the query filters on every query (EF re-evaluates it per DbContext instance).
     private Guid? CurrentTenantId => tenantContext.TenantId;

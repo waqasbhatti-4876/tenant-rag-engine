@@ -338,6 +338,68 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     b.ToTable("documents", (string)null);
                 });
 
+            modelBuilder.Entity("TenantRag.Domain.Evals.GoldenQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<string>("ExpectedAnswer")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("expected_answer");
+
+                    b.Property<Guid?>("ExpectedDocumentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("expected_document_id");
+
+                    b.PrimitiveCollection<int[]>("ExpectedPages")
+                        .IsRequired()
+                        .HasColumnType("integer[]")
+                        .HasColumnName("expected_pages");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
+                    b.PrimitiveCollection<string[]>("MustContain")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("must_contain");
+
+                    b.PrimitiveCollection<string[]>("MustNotContain")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("must_not_contain");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("question");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_golden_questions");
+
+                    b.HasIndex("ExpectedDocumentId")
+                        .HasDatabaseName("ix_golden_questions_expected_document_id");
+
+                    b.HasIndex("TenantId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_golden_questions_tenant_id_key");
+
+                    b.ToTable("golden_questions", (string)null);
+                });
+
             modelBuilder.Entity("TenantRag.Domain.Tenants.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -587,6 +649,22 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_documents_users_uploaded_by");
+                });
+
+            modelBuilder.Entity("TenantRag.Domain.Evals.GoldenQuestion", b =>
+                {
+                    b.HasOne("TenantRag.Domain.Documents.Document", null)
+                        .WithMany()
+                        .HasForeignKey("ExpectedDocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_golden_questions_documents_expected_document_id");
+
+                    b.HasOne("TenantRag.Domain.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_golden_questions_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("TenantRag.Domain.Usage.LlmCall", b =>

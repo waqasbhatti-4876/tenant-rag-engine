@@ -9,6 +9,7 @@ using TenantRag.Api.Admin;
 using TenantRag.Api.Auth;
 using TenantRag.Api.Chat;
 using TenantRag.Api.Documents;
+using TenantRag.Api.Evals;
 using TenantRag.Api.Health;
 using TenantRag.Api.RateLimiting;
 using TenantRag.Api.Realtime;
@@ -157,6 +158,7 @@ api.MapAuthEndpoints();
 api.MapDocumentEndpoints();
 api.MapChatEndpoints();
 api.MapAdminEndpoints();
+api.MapEvalEndpoints();
 app.MapHub<ChatHub>(ChatHub.Path);
 
 app.Run();

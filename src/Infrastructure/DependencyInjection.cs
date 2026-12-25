@@ -12,6 +12,7 @@ using TenantRag.Application.Auth;
 using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
 using TenantRag.Application.Documents;
+using TenantRag.Application.Evals;
 using TenantRag.Application.Ingestion;
 using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
@@ -23,6 +24,7 @@ using TenantRag.Infrastructure.Auth;
 using TenantRag.Infrastructure.Budgets;
 using TenantRag.Infrastructure.Chat;
 using TenantRag.Infrastructure.Documents;
+using TenantRag.Infrastructure.Evals;
 using TenantRag.Infrastructure.FinOps;
 using TenantRag.Infrastructure.Ingestion;
 using TenantRag.Infrastructure.Llm;
@@ -66,6 +68,7 @@ public static class DependencyInjection
         services.AddScoped<IChatSessions, ChatSessions>();
         services.AddScoped<ITenantBudget, TenantBudget>();
         services.AddScoped<IUsageReports, UsageReports>();
+        services.AddScoped<IGoldenQuestions, GoldenQuestions>();
 
         return services;
     }
