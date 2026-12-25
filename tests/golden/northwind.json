@@ -141,7 +141,7 @@
       "question": "How many properties does Choice Properties own?",
       "expectedAnswer": "699 properties, with about 68.5 million square feet.",
       "expectedDocument": "Choice-Properties-2025-Annual-Report-English-AODA.pdf",
-       "expectedPages": [3, 24, 69],
+      "expectedPages": [3, 24, 69],
       "mustContain": ["699"]
     },
     {
