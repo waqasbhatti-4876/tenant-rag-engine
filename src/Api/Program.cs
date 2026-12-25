@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.IdentityModel.Tokens;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
+using TenantRag.Api.Admin;
 using TenantRag.Api.Auth;
 using TenantRag.Api.Chat;
 using TenantRag.Api.Documents;
@@ -155,6 +156,7 @@ var api = app.MapGroup("/api/v1");
 api.MapAuthEndpoints();
 api.MapDocumentEndpoints();
 api.MapChatEndpoints();
+api.MapAdminEndpoints();
 app.MapHub<ChatHub>(ChatHub.Path);
 
 app.Run();

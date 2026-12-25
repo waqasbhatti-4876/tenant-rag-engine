@@ -20,4 +20,21 @@ public sealed record BudgetStatus(decimal SpentUsd, decimal BudgetUsd)
     public bool IsUsedUp => UsedShare >= 1;
 
     public bool IsNearlyUsedUp => UsedShare >= WarningShare;
+
+    /// <summary>What the admin usage page shows: fine, a warning, or used up.</summary>
+    public BudgetLevel Level =>
+        IsUsedUp ? BudgetLevel.UsedUp
+        : IsNearlyUsedUp ? BudgetLevel.Warning
+        : BudgetLevel.Ok;
+}
+
+public enum BudgetLevel
+{
+    Ok,
+
+    /// <summary>80% or more is spent: the tenant's admins are warned (07 §7).</summary>
+    Warning,
+
+    /// <summary>100% is spent: questions are refused with budget_exceeded.</summary>
+    UsedUp,
 }

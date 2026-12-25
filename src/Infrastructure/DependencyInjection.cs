@@ -17,11 +17,13 @@ using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
 using TenantRag.Application.Retrieval;
 using TenantRag.Application.Tenancy;
+using TenantRag.Application.Usage;
 using TenantRag.Infrastructure.Answers;
 using TenantRag.Infrastructure.Auth;
 using TenantRag.Infrastructure.Budgets;
 using TenantRag.Infrastructure.Chat;
 using TenantRag.Infrastructure.Documents;
+using TenantRag.Infrastructure.FinOps;
 using TenantRag.Infrastructure.Ingestion;
 using TenantRag.Infrastructure.Llm;
 using TenantRag.Infrastructure.Persistence;
@@ -63,6 +65,7 @@ public static class DependencyInjection
         services.AddScoped<IChatStore, ChatStore>();
         services.AddScoped<IChatSessions, ChatSessions>();
         services.AddScoped<ITenantBudget, TenantBudget>();
+        services.AddScoped<IUsageReports, UsageReports>();
 
         return services;
     }
