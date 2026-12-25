@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-
 using TenantRag.Domain.Chat;
 using TenantRag.Domain.Tenants;
 
