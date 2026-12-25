@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
 using TenantRag.Domain.Chat;
 using TenantRag.Domain.Tenants;
 
@@ -20,6 +21,7 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         // Questions have no id: a unique index lets any number of rows be null. No filter, so the
         // index also serves the tenant's foreign key (it replaces the index on tenant_id alone).
         builder.HasIndex(m => new { m.TenantId, m.ClientMessageId }).IsUnique();
+
         builder
             .HasOne<Tenant>()
             .WithMany()

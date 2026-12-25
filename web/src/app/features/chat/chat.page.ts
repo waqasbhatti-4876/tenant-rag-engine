@@ -10,13 +10,15 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
-import type { ChatSessionSummary } from '../../core/api/api-types';
+import type { ChatSessionSummary, SavedCitation } from '../../core/api/api-types';
 import type { AskStepName } from '../../core/realtime/ask-events';
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { Alert, Button, Input, Spinner, StickToBottom } from '../../shared/ui';
 import { sourceLabel } from './answer-markdown';
 import { type ChatEntry, ChatStore } from './chat.store';
 import { AnswerText } from './answer-text';
+import { PdfDocuments } from '../viewer/pdf-documents';
+import { PdfViewer } from '../viewer/pdf-viewer';
 
 /** The checklist while an answer is on its way (06 §4). */
 export const answerSteps: { name: AskStepName; label: string }[] = [
@@ -28,12 +30,27 @@ export const answerSteps: { name: AskStepName; label: string }[] = [
 
 @Component({
   selector: 'app-chat-page',
-  imports: [RouterLink, RouterLinkActive, Alert, AnswerText, Button, Input, Spinner, StickToBottom],
-  providers: [ChatStore],
+  imports: [
+    RouterLink,
+    RouterLinkActive,
+    Alert,
+    AnswerText,
+    Button,
+    Input,
+    PdfViewer,
+    Spinner,
+    StickToBottom,
+  ],
+  // The documents opened in the viewer are freed with the page (pdf-documents.ts).
+  providers: [ChatStore, PdfDocuments],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <!-- The page fits the window: the chats and the messages scroll, the question box stays. -->
-    <div class="grid h-[calc(100dvh-6.5rem)] gap-6 lg:grid-cols-[16rem_1fr]">
+    <!-- The page fits the window: the chats and the messages scroll, the question box stays.
+      An open source takes a third column; on small screens it covers the page (06 §3). -->
+    <div
+      class="grid h-[calc(100dvh-6.5rem)] gap-6"
+      [class]="openSource() ? 'lg:grid-cols-[16rem_1fr_1fr]' : 'lg:grid-cols-[16rem_1fr]'"
+    >
       <aside class="flex min-h-0 flex-col gap-3 overflow-y-auto" aria-label="Your chats">
         <button uiButton variant="secondary" routerLink="/chat">+ New chat</button>
         <ul class="flex flex-col gap-1">
@@ -184,6 +201,14 @@ export const answerSteps: { name: AskStepName; label: string }[] = [
           <p class="text-sm text-ink-muted" aria-live="polite">Connecting to the server…</p>
         }
       </section>
+
+      @if (openSource(); as citation) {
+        <app-pdf-viewer
+          class="fixed inset-0 z-40 lg:static lg:z-auto lg:rounded-card lg:border lg:border-line"
+          [citation]="citation"
+          (closed)="openSource.set(null)"
+        />
+      }
     </div>
   `,
 })
@@ -200,6 +225,8 @@ export class ChatPage {
   protected readonly steps = answerSteps;
   protected readonly sourceLabel = sourceLabel;
   protected readonly sourceId = (entry: ChatEntry, n: number) => `source-${entry.key}-${n}`;
+  /** The source shown in the viewer, if any. */
+  protected readonly openSource = signal<SavedCitation | null>(null);
 
   constructor() {
     void this.store.loadSessions();
@@ -207,7 +234,13 @@ export class ChatPage {
     // The address decides which chat is open.
     effect(() => {
       const id = this.sessionId() ?? null;
-      untracked(() => void this.store.open(id));
+      untracked(() => {
+        // Another chat: its sources are others. (Not when a new chat just got its id.)
+        if (id !== this.store.sessionId()) {
+          this.openSource.set(null);
+        }
+        void this.store.open(id);
+      });
     });
 
     // A new chat got its id with its first answer: put it in the address, without loading it again.
@@ -234,8 +267,16 @@ export class ChatPage {
     this.messages().toBottom(); // the user asked: show the answer, even after scrolling up
   }
 
-  /** A citation chip was clicked: show its source in the list. The PDF viewer comes later. */
+  /**
+   * A citation chip was clicked: open its page in the viewer (06 §5). A removed source has no
+   * document to open: its entry in the list says so instead.
+   */
   protected showSource(entry: ChatEntry, n: number): void {
+    const citation = entry.citations.find((c) => c.n === n);
+    if (citation?.documentId) {
+      this.openSource.set({ ...citation }); // a copy: clicked again, it goes back to the cited page
+      return;
+    }
     // The id is "source-" + key + number: letters, digits and dashes only, safe in a selector.
     const source = this.host.querySelector<HTMLElement>(`#${this.sourceId(entry, n)}`);
     source?.scrollIntoView({ block: 'nearest' });
