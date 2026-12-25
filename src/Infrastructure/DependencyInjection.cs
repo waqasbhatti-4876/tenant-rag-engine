@@ -69,6 +69,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantBudget, TenantBudget>();
         services.AddScoped<IUsageReports, UsageReports>();
         services.AddScoped<IGoldenQuestions, GoldenQuestions>();
+        services.AddScoped<IEvalRuns, EvalRuns>();
 
         return services;
     }
@@ -328,6 +329,33 @@ public static class DependencyInjection
         services.AddSingleton<ILlmClient, ClaudeClient>();
         services.AddSingleton<QuestionPlanner>();
         services.AddScoped<AskQuestionHandler>();
+        return services;
+    }
+
+    /// <summary>
+    /// Api only: eval runs (07 §5) ask the golden questions through the question pipeline, so they run
+    /// where it is, on a Hangfire server of the Api's own that takes only the evals queue (one run at a
+    /// time). Evals:RunJobs false queues runs without running them (the Api tests).
+    /// </summary>
+    public static IServiceCollection AddEvalRuns(
+        this IServiceCollection services,
+        IConfiguration configuration
+    )
+    {
+        services.AddScoped<IEvalQueue, HangfireEvalQueue>();
+        services.AddScoped<IEvalRerankers, EvalRerankers>();
+        services.AddScoped<EvalRunner>();
+        services.AddScoped<EvalRunJob>();
+
+        if (configuration.GetValue("Evals:RunJobs", defaultValue: true))
+        {
+            services.AddHangfireServer(options =>
+            {
+                options.Queues = [EvalRunJob.Queue];
+                options.WorkerCount = 1;
+            });
+        }
+
         return services;
     }
 }

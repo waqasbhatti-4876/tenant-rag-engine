@@ -14,6 +14,7 @@ using TenantRag.Api.Auth;
 using TenantRag.Api.IntegrationTests.Fakes;
 using TenantRag.Api.Realtime;
 using TenantRag.Application.Documents;
+using TenantRag.Application.Evals;
 using TenantRag.Application.Ingestion;
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Tenants;
@@ -40,6 +41,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     /// <summary>The fake job queue: tests check what an upload enqueued.</summary>
     public RecordingIngestionQueue IngestionQueue { get; } = new();
 
+    /// <summary>The fake eval queue: tests check which runs were handed to the eval job.</summary>
+    public RecordingEvalQueue EvalQueue { get; } = new();
+
     /// <summary>Every finished span, as the Aspire dashboard would receive it.</summary>
     public List<Activity> Spans { get; } = [];
 
@@ -52,6 +56,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Parser:BaseUrl", "http://parser.test"); // never called: no test reaches the reranker over HTTP
         builder.UseSetting("Anthropic:ApiKey", "test-key"); // never called: no test asks Claude
         builder.UseSetting("OpenAI:ApiKey", "test-key"); // never called: no test embeds a question
+        builder.UseSetting("Evals:RunJobs", "false"); // no Hangfire server: runs are queued, never run
 
         // appsettings.Development.json turns the demo on; tests that need it use DemoApiFactory.
         builder.UseSetting("Demo:Enabled", "false");
@@ -62,6 +67,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             services.AddSingleton<IDocumentStorage>(Storage);
             services.RemoveAll<IIngestionQueue>();
             services.AddSingleton<IIngestionQueue>(IngestionQueue);
+            services.RemoveAll<IEvalQueue>();
+            services.AddSingleton<IEvalQueue>(EvalQueue);
             services.ConfigureOpenTelemetryTracerProvider(tracing =>
                 tracing.AddInMemoryExporter(Spans)
             );

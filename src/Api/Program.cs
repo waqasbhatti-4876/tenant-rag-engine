@@ -41,6 +41,7 @@ builder.Services.AddIngestionQueue(appConnectionString);
 builder.Services.AddQueryEmbeddings(builder.Configuration);
 builder.Services.AddReranker(builder.Configuration);
 builder.Services.AddQuestionPlanning(builder.Configuration);
+builder.Services.AddEvalRuns(builder.Configuration);
 
 // Live document status: Postgres NOTIFY (from Api or Worker) → listener → SignalR → browsers of that tenant.
 builder

@@ -338,6 +338,185 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     b.ToTable("documents", (string)null);
                 });
 
+            modelBuilder.Entity("TenantRag.Domain.Evals.EvalResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Answer")
+                        .HasColumnType("text")
+                        .HasColumnName("answer");
+
+                    b.PrimitiveCollection<Guid[]>("BestChunkIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("best_chunk_ids");
+
+                    b.PrimitiveCollection<Guid[]>("CandidateChunkIds")
+                        .IsRequired()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("candidate_chunk_ids");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("category");
+
+                    b.Property<decimal>("CostUsd")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("numeric(18,10)")
+                        .HasColumnName("cost_usd");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.PrimitiveCollection<string[]>("FailedChecks")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("failed_checks");
+
+                    b.Property<Guid?>("GoldenQuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("golden_question_id");
+
+                    b.Property<int?>("HitRank")
+                        .HasColumnType("integer")
+                        .HasColumnName("hit_rank");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("key");
+
+                    b.Property<int>("LatencyMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("latency_ms");
+
+                    b.Property<bool>("Passed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("passed");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("question");
+
+                    b.Property<string>("Route")
+                        .HasColumnType("text")
+                        .HasColumnName("route");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<int?>("SearchHitRank")
+                        .HasColumnType("integer")
+                        .HasColumnName("search_hit_rank");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_eval_results");
+
+                    b.HasIndex("GoldenQuestionId")
+                        .HasDatabaseName("ix_eval_results_golden_question_id");
+
+                    b.HasIndex("RunId")
+                        .HasDatabaseName("ix_eval_results_run_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_eval_results_tenant_id");
+
+                    b.ToTable("eval_results", (string)null);
+                });
+
+            modelBuilder.Entity("TenantRag.Domain.Evals.EvalRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Error")
+                        .HasColumnType("text")
+                        .HasColumnName("error");
+
+                    b.Property<DateTimeOffset?>("FinishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<double?>("Mrr")
+                        .HasColumnType("double precision")
+                        .HasColumnName("mrr");
+
+                    b.Property<int>("Passed")
+                        .HasColumnType("integer")
+                        .HasColumnName("passed");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<int>("Questions")
+                        .HasColumnType("integer")
+                        .HasColumnName("questions");
+
+                    b.Property<double?>("RecallAt5")
+                        .HasColumnType("double precision")
+                        .HasColumnName("recall_at5");
+
+                    b.Property<string>("Reranker")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reranker");
+
+                    b.Property<double?>("SearchMrr")
+                        .HasColumnType("double precision")
+                        .HasColumnName("search_mrr");
+
+                    b.Property<double?>("SearchRecallAt5")
+                        .HasColumnType("double precision")
+                        .HasColumnName("search_recall_at5");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("TotalCostUsd")
+                        .HasPrecision(18, 10)
+                        .HasColumnType("numeric(18,10)")
+                        .HasColumnName("total_cost_usd");
+
+                    b.HasKey("Id")
+                        .HasName("pk_eval_runs");
+
+                    b.HasIndex("TenantId", "CreatedAt")
+                        .HasDatabaseName("ix_eval_runs_tenant_id_created_at");
+
+                    b.ToTable("eval_runs", (string)null);
+                });
+
             modelBuilder.Entity("TenantRag.Domain.Evals.GoldenQuestion", b =>
                 {
                     b.Property<Guid>("Id")
@@ -649,6 +828,39 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_documents_users_uploaded_by");
+                });
+
+            modelBuilder.Entity("TenantRag.Domain.Evals.EvalResult", b =>
+                {
+                    b.HasOne("TenantRag.Domain.Evals.GoldenQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("GoldenQuestionId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_eval_results_golden_questions_golden_question_id");
+
+                    b.HasOne("TenantRag.Domain.Evals.EvalRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_eval_results_eval_runs_run_id");
+
+                    b.HasOne("TenantRag.Domain.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_eval_results_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("TenantRag.Domain.Evals.EvalRun", b =>
+                {
+                    b.HasOne("TenantRag.Domain.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_eval_runs_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("TenantRag.Domain.Evals.GoldenQuestion", b =>

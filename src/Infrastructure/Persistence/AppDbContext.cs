@@ -28,6 +28,8 @@ public sealed class AppDbContext(
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<MessageCitation> MessageCitations => Set<MessageCitation>();
     public DbSet<GoldenQuestion> GoldenQuestions => Set<GoldenQuestion>();
+    public DbSet<EvalRun> EvalRuns => Set<EvalRun>();
+    public DbSet<EvalResult> EvalResults => Set<EvalResult>();
 
     // Read by the query filters on every query (EF re-evaluates it per DbContext instance).
     private Guid? CurrentTenantId => tenantContext.TenantId;

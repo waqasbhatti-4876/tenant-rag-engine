@@ -10,5 +10,7 @@ public sealed record AskInput(
     Guid? SessionId,
     Guid MessageId,
     string? Text,
-    Guid? ClientMessageId = null
+    Guid? ClientMessageId = null,
+    /// <param name="ReportRetrieval">Evals only: also send <see cref="AskRetrieved"/>. The chat never asks for it.</param>
+    bool ReportRetrieval = false
 );

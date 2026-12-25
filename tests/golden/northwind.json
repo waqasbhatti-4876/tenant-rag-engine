@@ -69,7 +69,7 @@
       "question": "How did CT REIT's indebtedness ratio change between 2024 and 2025?",
       "expectedAnswer": "It fell from 41.1% to 39.8%.",
       "expectedDocument": "2025_CT-REIT_ANNUAL-REPORT.pdf",
-      "expectedPages": [2, 10],
+      "expectedPages": [2, 10, 33],
       "mustContain": ["41.1", "39.8"]
     },
     {
@@ -141,17 +141,17 @@
       "question": "How many properties does Choice Properties own?",
       "expectedAnswer": "699 properties, with about 68.5 million square feet.",
       "expectedDocument": "Choice-Properties-2025-Annual-Report-English-AODA.pdf",
-      "expectedPages": [3],
+       "expectedPages": [3, 24, 69],
       "mustContain": ["699"]
     },
     {
       "key": "nw-017",
       "category": "lookup",
       "question": "What share of Choice Properties' rental revenue comes from Loblaw?",
-      "expectedAnswer": "57% of total annualized gross rental revenue.",
+      "expectedAnswer": "About 57.7% of rental revenue in 2025 (57.3% on a proportionate share basis); the highlights on p.3 round it to 57%.",
       "expectedDocument": "Choice-Properties-2025-Annual-Report-English-AODA.pdf",
-      "expectedPages": [3],
-      "mustContain": ["57%"]
+      "expectedPages": [3, 13, 70, 153],
+      "mustContain": ["57.7"]
     },
     {
       "key": "nw-018",

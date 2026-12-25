@@ -267,6 +267,17 @@ public sealed class AskQuestionHandler(
             cancellationToken
         );
 
+        if (run.Input.ReportRetrieval)
+        {
+            Send(
+                new AskRetrieved(
+                    [.. candidates.Select(hit => hit.ChunkId)],
+                    [.. best.Select(hit => hit.ChunkId)],
+                    sources.Count
+                )
+            );
+        }
+
         if (sources.Count == 0)
         {
             // Nothing to read: say so without paying for an answer.

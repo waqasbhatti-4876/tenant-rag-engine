@@ -20,6 +20,19 @@ public sealed record AskToken(string Text) : AskEvent;
 /// <summary>The answer cited this source for the first time.</summary>
 public sealed record AskCitation(Citation Citation) : AskEvent;
 
+/// <summary>
+/// What retrieval found, for the evals (07 §3): sent only when <see cref="AskInput.ReportRetrieval"/>
+/// asks for it, never to the browser.
+/// </summary>
+/// <param name="CandidateIds">Hybrid search's candidates, best first.</param>
+/// <param name="BestIds">The children the reranker kept, best first.</param>
+/// <param name="SourceCount">How many numbered sources the answer prompt got: a citation [n] above it is invalid.</param>
+public sealed record AskRetrieved(
+    IReadOnlyList<Guid> CandidateIds,
+    IReadOnlyList<Guid> BestIds,
+    int SourceCount
+) : AskEvent;
+
 /// <summary>The answer is complete and saved. Always the last event, unless there was an error.</summary>
 /// <param name="SessionId">The chat the answer was saved in: the browser sends it with the next question.</param>
 /// <param name="CostUsd">Everything this question cost: plan, query embedding and answer.</param>
