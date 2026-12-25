@@ -6,7 +6,7 @@ export { Button, type ButtonVariant } from './button';
 export { Card } from './card';
 export { FormField } from './form-field';
 export { Input } from './input';
-export { Progress } from './progress';
+export { Progress, type ProgressTone } from './progress';
 export { Spinner } from './spinner';
 export { StickToBottom } from './stick-to-bottom';
 export { type Typewriter, typewriter } from './typewriter';

@@ -14,6 +14,10 @@ export const signedInGuard: CanMatchFn = (_route, segments) => {
   });
 };
 
+/** The admin pages (05 §2): other users go to the start page. The Api checks the role too. */
+export const adminGuard: CanMatchFn = () =>
+  inject(AuthService).isAdmin() ? true : inject(Router).createUrlTree(['/']);
+
 /** The login page: a signed-in user goes straight to the app. */
 export const signedOutGuard: CanMatchFn = () =>
   inject(AuthService).isSignedIn() ? inject(Router).createUrlTree(['/']) : true;

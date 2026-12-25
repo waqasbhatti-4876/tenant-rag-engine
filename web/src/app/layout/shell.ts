@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, computed } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/auth/auth.service';
 import { Button } from '../shared/ui';
@@ -14,7 +14,7 @@ import { Button } from '../shared/ui';
         <span class="font-semibold text-ink">{{ auth.user()?.tenant?.name }}</span>
 
         <nav class="flex gap-1" aria-label="Main">
-          @for (link of links; track link.path) {
+          @for (link of links(); track link.path) {
             <a
               [routerLink]="link.path"
               routerLinkActive="bg-brand-50 text-brand-700"
@@ -40,8 +40,10 @@ import { Button } from '../shared/ui';
 export class Shell {
   protected readonly auth = inject(AuthService);
 
-  protected readonly links = [
+  /** Admin only for admins (05 §2): the page would refuse anyone else. */
+  protected readonly links = computed(() => [
     { path: '/documents', label: 'Documents' },
     { path: '/chat', label: 'Chat' },
-  ];
+    ...(this.auth.isAdmin() ? [{ path: '/admin', label: 'Admin' }] : []),
+  ]);
 }

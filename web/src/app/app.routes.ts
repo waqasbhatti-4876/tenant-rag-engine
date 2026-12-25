@@ -1,5 +1,5 @@
 import { Routes, UrlMatchResult, UrlSegment } from '@angular/router';
-import { signedInGuard, signedOutGuard } from './core/auth/auth.guards';
+import { adminGuard, signedInGuard, signedOutGuard } from './core/auth/auth.guards';
 
 /**
  * /chat and /chat/:sessionId as one route, so the page stays when a new chat gets its id after the
@@ -36,6 +36,19 @@ export const routes: Routes = [
         matcher: chatMatcher,
         title: 'Chat · TenantRAG',
         loadComponent: () => import('./features/chat/chat.page').then((m) => m.ChatPage),
+      },
+      {
+        // Admins only (05 §2); the evals page joins usage here in Week 4.
+        path: 'admin',
+        canMatch: [adminGuard],
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'usage' },
+          {
+            path: 'usage',
+            title: 'Usage · TenantRAG',
+            loadComponent: () => import('./features/admin/usage.page').then((m) => m.UsagePage),
+          },
+        ],
       },
     ],
   },
