@@ -123,12 +123,17 @@ describe('ChatStore', () => {
     );
     store.ask('Second?');
     realtime.questions[1].answer.next(
+      anEvent('error', { code: 'demo_paused', message: 'Paused.' }),
+    );
+    store.ask('Third?');
+    realtime.questions[2].answer.next(
       anEvent('error', { code: 'invalid_request', message: 'This chat does not exist.' }),
     );
 
     const answers = store.entries().filter((e) => e.role === 'Assistant');
     expect(answers.map((a) => [a.state, a.error])).toEqual([
       ['failed', "Your team's monthly AI budget is used up. Contact your admin."],
+      ['failed', "The demo has used up today's AI budget. Come back tomorrow."],
       ['failed', 'This chat does not exist.'],
     ]);
   });

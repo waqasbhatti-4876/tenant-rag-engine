@@ -46,4 +46,7 @@ public sealed record AskError(string Code, string Message) : AskEvent
     public const string Internal = "internal";
     public const string RateLimited = "rate_limited";
     public const string BudgetExceeded = "budget_exceeded";
+
+    /// <summary>The demo's daily spending cap over all tenants is reached (07 §7): back tomorrow.</summary>
+    public const string DemoPaused = "demo_paused";
 }

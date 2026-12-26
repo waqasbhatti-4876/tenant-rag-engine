@@ -1,7 +1,5 @@
 using System.Text;
-
 using Microsoft.Extensions.Logging;
-
 using TenantRag.Application.Answers;
 using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
@@ -30,6 +28,7 @@ public sealed class EvalRunner(
     ISourceLoader sourceLoader,
     ILlmClient llm,
     ITenantBudget budget,
+    ISpendCap spendCap,
     TimeProvider timeProvider,
     ILoggerFactory loggerFactory
 )
@@ -69,14 +68,9 @@ public sealed class EvalRunner(
             {
                 var asked = await AskAsync(question, reranker, cancellationToken);
                 cost += asked.Outcome.CostUsd;
-                if (asked.BudgetUsedUp)
+                if (asked.StopReason is { } reason)
                 {
-                    await runs.FailAsync(
-                        runId,
-                        "The monthly AI budget is used up.",
-                        cost,
-                        cancellationToken
-                    );
+                    await runs.FailAsync(runId, reason, cost, cancellationToken);
                     return;
                 }
 
@@ -163,6 +157,7 @@ public sealed class EvalRunner(
             llm,
             store,
             budget,
+            spendCap,
             timeProvider,
             loggerFactory.CreateLogger<AskQuestionHandler>()
         );
@@ -244,15 +239,22 @@ public sealed class EvalRunner(
             error?.Message,
             verdict
         );
-        return new Asked(outcome, calls, error?.Code == AskError.BudgetExceeded);
+        var stopReason = error?.Code switch
+        {
+            AskError.BudgetExceeded => "The monthly AI budget is used up.",
+            AskError.DemoPaused => "The demo's daily AI spending cap is reached.",
+            _ => null,
+        };
+        return new Asked(outcome, calls, stopReason);
     }
 
     private static double? Average(List<int> scores) => scores.Count == 0 ? null : scores.Average();
 
+    /// <param name="StopReason">Why no further question can be answered either: the run fails with it.</param>
     private sealed record Asked(
         EvalOutcome Outcome,
         IReadOnlyList<ModelCall> Calls,
-        bool BudgetUsedUp
+        string? StopReason
     );
 
     /// <summary>Takes what the handler would save as a chat, and keeps it here instead.</summary>

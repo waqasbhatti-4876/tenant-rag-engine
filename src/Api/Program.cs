@@ -13,6 +13,7 @@ using TenantRag.Api.Evals;
 using TenantRag.Api.Health;
 using TenantRag.Api.RateLimiting;
 using TenantRag.Api.Realtime;
+using TenantRag.Api.Security;
 using TenantRag.Application.Documents;
 using TenantRag.Infrastructure;
 using TenantRag.Infrastructure.Observability;
@@ -132,6 +133,7 @@ builder
 var app = builder.Build();
 
 // ---- Pipeline ----
+app.UseSecurityHeaders(); // first, so every response has them, errors too
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 

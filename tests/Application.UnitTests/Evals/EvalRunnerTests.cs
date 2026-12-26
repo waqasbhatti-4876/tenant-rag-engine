@@ -24,6 +24,7 @@ public sealed class EvalRunnerTests
     private readonly FakeLlm _llm = new();
     private readonly FakeSearch _search = new();
     private readonly FakeBudget _budget = new();
+    private readonly FakeSpendCap _spendCap = new();
     private IReranker? _reranker = new ReversingReranker();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -174,6 +175,19 @@ public sealed class EvalRunnerTests
     }
 
     [Fact]
+    public async Task The_demos_daily_cap_stops_the_run()
+    {
+        _runs.Start = new EvalRunStart(EvalReranker.CrossEncoder, [Occupancy, Prologis]);
+        _spendCap.Reached = true;
+
+        await RunAsync();
+
+        Assert.Empty(_runs.Results);
+        Assert.Equal(("The demo's daily AI spending cap is reached.", 0m), _runs.Failed);
+        Assert.Null(_runs.Finished);
+    }
+
+    [Fact]
     public async Task A_run_that_is_not_queued_asks_nothing()
     {
         _runs.Start = null;
@@ -208,6 +222,7 @@ public sealed class EvalRunnerTests
             new FakeSourceLoader(),
             _llm,
             _budget,
+            _spendCap,
             TimeProvider.System,
             NullLoggerFactory.Instance
         );
@@ -448,5 +463,13 @@ public sealed class EvalRunnerTests
 
         public Task<BudgetStatus> GetAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Status);
+    }
+
+    private sealed class FakeSpendCap : ISpendCap
+    {
+        public bool Reached { get; set; }
+
+        public Task<bool> IsReachedAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Reached);
     }
 }

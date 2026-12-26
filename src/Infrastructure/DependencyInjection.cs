@@ -328,6 +328,17 @@ public static class DependencyInjection
         });
         services.AddSingleton<ILlmClient, ClaudeClient>();
         services.AddSingleton<QuestionPlanner>();
+
+        // The demo kill switch (07 §7); off unless Demo:DailySpendCapUsd is set.
+        services
+            .AddOptions<SpendCapOptions>()
+            .Bind(configuration.GetSection(SpendCapOptions.SectionName))
+            .Validate(
+                o => o.DailySpendCapUsd is null or >= 0,
+                "Demo:DailySpendCapUsd cannot be negative."
+            )
+            .ValidateOnStart();
+        services.AddScoped<ISpendCap, DailySpendCap>();
         services.AddScoped<AskQuestionHandler>();
         return services;
     }

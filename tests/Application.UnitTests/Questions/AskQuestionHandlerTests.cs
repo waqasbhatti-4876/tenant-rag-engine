@@ -23,6 +23,7 @@ public sealed class AskQuestionHandlerTests
     private readonly FakeSourceLoader _sources = new();
     private readonly FakeChatStore _chats = new();
     private readonly FakeBudget _budget = new();
+    private readonly FakeSpendCap _spendCap = new();
     private readonly Guid _messageId = Guid.CreateVersion7();
 
     private CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -153,6 +154,23 @@ public sealed class AskQuestionHandlerTests
 
         var error = Assert.IsType<AskError>(Assert.Single(events));
         Assert.Equal(AskError.BudgetExceeded, error.Code);
+        Assert.Null(_llm.PlanUserMessage);
+        Assert.Empty(_embeddings.Texts);
+        Assert.Empty(_chats.Saved);
+    }
+
+    [Fact]
+    public async Task The_demos_daily_cap_refuses_the_question_before_anything_is_paid()
+    {
+        _spendCap.Reached = true;
+
+        var events = await AskAsync("What was revenue?");
+
+        var error = Assert.IsType<AskError>(Assert.Single(events));
+        Assert.Equal(
+            (AskError.DemoPaused, AskQuestionHandler.DemoPaused),
+            (error.Code, error.Message)
+        );
         Assert.Null(_llm.PlanUserMessage);
         Assert.Empty(_embeddings.Texts);
         Assert.Empty(_chats.Saved);
@@ -395,6 +413,7 @@ public sealed class AskQuestionHandlerTests
             _llm,
             _chats,
             _budget,
+            _spendCap,
             TimeProvider.System,
             NullLogger<AskQuestionHandler>.Instance
         );
@@ -525,6 +544,14 @@ public sealed class AskQuestionHandlerTests
 
         public Task<BudgetStatus> GetAsync(CancellationToken cancellationToken) =>
             Task.FromResult(Status);
+    }
+
+    private sealed class FakeSpendCap : ISpendCap
+    {
+        public bool Reached { get; set; }
+
+        public Task<bool> IsReachedAsync(CancellationToken cancellationToken) =>
+            Task.FromResult(Reached);
     }
 
     private sealed class FakeChatStore : IChatStore

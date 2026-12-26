@@ -32,6 +32,7 @@ export interface ChatEntry {
 /** The texts of 06 §8. invalid_request keeps the server's own message: it says what was wrong. */
 const errorTexts: Partial<Record<AskErrorCode, string>> = {
   budget_exceeded: "Your team's monthly AI budget is used up. Contact your admin.",
+  demo_paused: "The demo has used up today's AI budget. Come back tomorrow.",
   rate_limited: 'Too many questions at once. Try again in a minute.',
   internal: 'Something went wrong while answering. Try again.',
 };

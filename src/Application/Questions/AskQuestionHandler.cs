@@ -27,6 +27,7 @@ public sealed class AskQuestionHandler(
     ILlmClient llm,
     IChatStore chats,
     ITenantBudget budget,
+    ISpendCap spendCap,
     TimeProvider timeProvider,
     ILogger<AskQuestionHandler> logger
 )
@@ -49,6 +50,9 @@ public sealed class AskQuestionHandler(
 
     public const string BudgetUsedUp =
         "Your team's monthly AI budget is used up. Contact your admin.";
+
+    public const string DemoPaused =
+        "The demo has used up today's AI budget. Come back tomorrow: it starts again at midnight UTC.";
     public const string TelemetrySourceName = "TenantRag.Questions";
     private static readonly ActivitySource Telemetry = new(TelemetrySourceName);
 
@@ -196,8 +200,19 @@ public sealed class AskQuestionHandler(
             Send(new AskDone(run.SessionId, cost, plan.Route));
         }
 
-        // First the monthly budget (07 §7), before anything is paid. Questions already running may still
-        // finish, so the budget can be passed by a few cents.
+        // First the demo's daily cap over all tenants, the kill switch (07 §7), before anything is paid.
+        if (await spendCap.IsReachedAsync(cancellationToken))
+        {
+            logger.LogWarning(
+                "The demo's daily spending cap is reached: the question was refused."
+            );
+            Send(new AskError(AskError.DemoPaused, DemoPaused));
+            run.Saved = true; // nothing to save
+            return;
+        }
+
+        // Then the tenant's monthly budget (07 §7). Questions already running may still finish, so
+        // the budget (and the cap) can be passed by a few cents.
         var spending = await budget.GetAsync(cancellationToken);
         var usedPercent = (int)(spending.UsedShare * 100);
         activity?.SetTag("ask.budget_used_percent", usedPercent);
