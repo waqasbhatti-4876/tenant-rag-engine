@@ -1,0 +1,5 @@
+# Docker gets the sources only: the image runs its own npm ci and ng build
+node_modules
+dist
+.angular
+coverage

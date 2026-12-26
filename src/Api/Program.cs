@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
@@ -87,6 +88,20 @@ builder
     .ValidateOnStart();
 builder.Services.AddSingleton<RateLimits>();
 
+// Behind Caddy (09 §3) every request comes from Caddy's address, so the login limits would count all users
+// as one. The client's address is taken from X-Forwarded-For, but only when Caddy's network sent it:
+// anyone else could write any address in that header and get around the limits.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    var networks = builder.Configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>()
+        ?? [];
+    foreach (var network in networks)
+    {
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+    }
+});
+
 // The demo buttons on the login page (05 §3). Off unless Demo:Enabled is true.
 builder
     .Services.AddOptions<DemoOptions>()
@@ -134,6 +149,7 @@ var app = builder.Build();
 
 // ---- Pipeline ----
 app.UseSecurityHeaders(); // first, so every response has them, errors too
+app.UseForwardedHeaders(); // the client's address, before the rate limits read it
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 

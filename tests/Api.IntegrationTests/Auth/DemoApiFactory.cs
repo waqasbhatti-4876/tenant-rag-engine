@@ -9,7 +9,7 @@ namespace TenantRag.Api.IntegrationTests.Auth;
 /// The Api with the demo on: tenant "demo-a" has its demo user; "demo-b" is configured, but its
 /// user does not exist (a mistake in the settings).
 /// </summary>
-public sealed class DemoApiFactory : ApiFactory
+public class DemoApiFactory : ApiFactory
 {
     public const string UserEmail = "demo@tenant-a.test";
     public const string TenantName = "Tenant A";

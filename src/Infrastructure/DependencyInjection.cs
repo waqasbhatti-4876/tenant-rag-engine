@@ -244,7 +244,7 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(OpenAiOptions.SectionName))
             .Validate(
                 o => !string.IsNullOrWhiteSpace(o.ApiKey),
-                "OpenAI:ApiKey is required (user-secrets)."
+                "OpenAI:ApiKey is required: user-secrets, or OPENAI_API_KEY in .env for Docker."
             )
             .ValidateOnStart();
 

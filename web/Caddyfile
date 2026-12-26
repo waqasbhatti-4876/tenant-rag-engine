@@ -1,0 +1,40 @@
+# Caddy serves the Angular app and is the only way in to the Api (09 §3).
+# SITE_ADDRESS is ":80": plain HTTP on this machine. Set it to a domain name (demo.example.com) on a
+# server and Caddy gets and renews an HTTPS certificate by itself.
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# 50 MB per document, plus room for the multipart envelope: the same limit as Kestrel's (08 §4)
+	request_body {
+		max_size 51MiB
+	}
+
+	# The Api and its SignalR hub. Caddy sends the client's address in X-Forwarded-For and handles the
+	# WebSocket upgrade by itself.
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle /hubs/* {
+		reverse_proxy api:8080
+	}
+
+	# Everything else is the app. An unknown path gets index.html, so a reload on /chat still works.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+
+		# The app's own headers (the Api sets its own, stricter ones). Component styles are inline
+		# <style> tags, so styles need 'unsafe-inline'; scripts never do.
+		header {
+			Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			X-Frame-Options DENY
+			Referrer-Policy no-referrer
+		}
+	}
+
+	# HSTS only means something over HTTPS: browsers ignore it on plain HTTP
+	@https protocol https
+	header @https Strict-Transport-Security "max-age=31536000; includeSubDomains"
+}

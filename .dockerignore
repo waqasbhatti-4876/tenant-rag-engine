@@ -1,0 +1,14 @@
+# The .NET images are built from the repo root. Send Docker only what they need: everything is left
+# out, then the build files and src/ are let back in. So .env, keys and local data can never end up in
+# an image, even when a new file appears later.
+*
+!global.json
+!Directory.Build.props
+!Directory.Packages.props
+!dotnet-tools.json
+!.editorconfig
+!src/
+
+# Local build output: the image builds its own
+**/bin/
+**/obj/

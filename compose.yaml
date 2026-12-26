@@ -1,5 +1,16 @@
 name: tenant-rag
 
+# Settings the Api and the Worker share (profile "app" below). Inside Docker the services find each
+# other by name. YAML wants the &dotnet-env anchor defined before the services use it.
+x-dotnet-env: &dotnet-env
+  ConnectionStrings__App: "Host=postgres;Database=tenantrag;Username=app_user;Password=${APP_USER_PASSWORD};GSS Encryption Mode=Disable"
+  S3__ServiceUrl: http://s3:9000
+  S3__AccessKey: ${S3_ACCESS_KEY}
+  S3__SecretKey: ${S3_SECRET_KEY}
+  Parser__BaseUrl: http://parser:8000
+  OpenAI__ApiKey: ${OPENAI_API_KEY:-}
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+
 services:
   postgres:
     image: pgvector/pgvector:pg18
@@ -65,6 +76,95 @@ services:
       - "127.0.0.1:18888:18888" # dashboard UI
       - "127.0.0.1:4317:18889" # OTLP (gRPC) from the Api and the Worker
     restart: unless-stopped
+
+  # ---- The app (09 §2): docker compose --profile infra --profile app up -d ----
+
+  # Applies the EF Core migrations as the migrator role, then exits. The Api and the Worker wait for it.
+  migrate:
+    build:
+      context: .
+      target: migrate
+    profiles: ["app"]
+    environment:
+      TENANTRAG_MIGRATOR_CONNECTION: "Host=postgres;Database=tenantrag;Username=migrator;Password=${MIGRATOR_PASSWORD};GSS Encryption Mode=Disable"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      target: api
+    profiles: ["app"]
+    environment:
+      <<: *dotnet-env
+      Anthropic__ApiKey: ${ANTHROPIC_API_KEY:-}
+      Jwt__SigningKey: ${JWT_SIGNING_KEY:-}
+      Demo__Enabled: "true"
+      Demo__DailySpendCapUsd: ${DAILY_SPEND_CAP_USD:-}
+      # Only Caddy's network may say who the client is (X-Forwarded-For, 09 §3)
+      ReverseProxy__KnownNetworks__0: 172.28.10.0/24
+    # No ports: the Api is reached only through Caddy
+    networks: [default, edge]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      s3:
+        condition: service_healthy
+      parser:
+        condition: service_started
+    healthcheck:
+      # The .NET image has no curl, so bash asks /health/live over a plain TCP connection
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf "GET /health/live HTTP/1.0\r\n\r\n" >&3 &&
+          head -n 1 <&3 | grep -q " 200 "'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  # No health check: the Worker has no HTTP port. Its traces are in the Aspire dashboard.
+  worker:
+    build:
+      context: .
+      target: worker
+    profiles: ["app"]
+    environment:
+      <<: *dotnet-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      s3:
+        condition: service_healthy
+      parser:
+        condition: service_started
+    restart: unless-stopped
+
+  # Caddy with the built Angular app: serves the app and passes /api and /hubs to the Api
+  web:
+    build: ./web
+    profiles: ["app"]
+    environment:
+      SITE_ADDRESS: ":80"
+    ports:
+      - "127.0.0.1:80:80"
+    networks: [edge]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  # Only Caddy and the Api are on it: Caddy cannot reach the database, and the Api trusts its addresses
+  edge:
+    ipam:
+      config:
+        - subnet: 172.28.10.0/24
+
 volumes:
   pgdata:
   s3data:
