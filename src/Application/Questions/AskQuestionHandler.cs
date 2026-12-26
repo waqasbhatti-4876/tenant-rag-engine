@@ -2,7 +2,9 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading.Channels;
+
 using Microsoft.Extensions.Logging;
+
 using TenantRag.Application.Answers;
 using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
@@ -50,7 +52,6 @@ public sealed class AskQuestionHandler(
 
     public const string BudgetUsedUp =
         "Your team's monthly AI budget is used up. Contact your admin.";
-
     public const string DemoPaused =
         "The demo has used up today's AI budget. Come back tomorrow: it starts again at midnight UTC.";
     public const string TelemetrySourceName = "TenantRag.Questions";
