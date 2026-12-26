@@ -9,6 +9,10 @@ updates:
     groups:
       nuget:
         patterns: ["*"]
+    # Majors are a decision, not a routine update (.NET 10 is the LTS we stay on): done by hand.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /web
@@ -17,6 +21,10 @@ updates:
     groups:
       npm:
         patterns: ["*"]
+    # Majors are done by hand: TypeScript and SignalR follow Angular 22 and the .NET 10 server.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: pip
     directory: /services/parser
@@ -25,6 +33,10 @@ updates:
     groups:
       pip:
         patterns: ["*"]
+    # Majors are done by hand: Docling and torch are pinned together.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /
