@@ -344,6 +344,7 @@ public static class DependencyInjection
     {
         services.AddScoped<IEvalQueue, HangfireEvalQueue>();
         services.AddScoped<IEvalRerankers, EvalRerankers>();
+        services.AddScoped<AnswerJudge>();
         services.AddScoped<EvalRunner>();
         services.AddScoped<EvalRunJob>();
 

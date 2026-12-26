@@ -1,5 +1,7 @@
 using System.Text;
+
 using Microsoft.Extensions.Logging;
+
 using TenantRag.Application.Answers;
 using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
@@ -8,17 +10,20 @@ using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
 using TenantRag.Application.Retrieval;
 using TenantRag.Domain.Evals;
+using TenantRag.Domain.Usage;
 
 namespace TenantRag.Application.Evals;
 
 /// <summary>
 /// Runs a golden set (07 §5): each question goes through the chat's own <see cref="AskQuestionHandler"/>,
-/// so the run measures exactly what users get. Then retrieval is scored by page (07 §3) and the answer
-/// by the deterministic checks (07 §4.1). Nothing is saved as a chat; the paid calls are saved as costs.
+/// so the run measures exactly what users get. Then retrieval is scored by page (07 §3), and the answer
+/// by the deterministic checks (07 §4.1) and the judge (07 §4.2). Nothing is saved as a chat; the paid
+/// calls are saved as costs.
 /// </summary>
 public sealed class EvalRunner(
     IEvalRuns runs,
     IEvalRerankers rerankers,
+    AnswerJudge judge,
     QuestionPlanner planner,
     IEmbeddingService embeddings,
     IHybridSearch search,
@@ -58,6 +63,8 @@ public sealed class EvalRunner(
             var passed = 0;
             var afterSearch = new List<int?>();
             var afterRerank = new List<int?>();
+            var faithfulness = new List<int>();
+            var relevance = new List<int>();
             foreach (var question in start.Questions)
             {
                 var asked = await AskAsync(question, reranker, cancellationToken);
@@ -89,6 +96,12 @@ public sealed class EvalRunner(
                     afterSearch.Add(asked.Outcome.SearchHitRank);
                     afterRerank.Add(asked.Outcome.HitRank);
                 }
+
+                if (asked.Outcome.Judgement is { } judged)
+                {
+                    faithfulness.Add(judged.Faithfulness);
+                    relevance.Add(judged.Relevance);
+                }
             }
 
             var search = RetrievalMetrics.Score(afterSearch);
@@ -101,16 +114,19 @@ public sealed class EvalRunner(
                     search.Mrr,
                     reranked.RecallAt5,
                     reranked.Mrr,
+                    Average(faithfulness),
+                    Average(relevance),
                     cost
                 ),
                 cancellationToken
             );
             _logger.LogInformation(
-                "Eval run {RunId} finished: {Passed} of {Questions} passed, recall@5 {Recall:0.00}, ${Cost}",
+                "Eval run {RunId} finished: {Passed} of {Questions} passed, recall@5 {Recall:0.00}, faithfulness {Faithfulness:0.00}, ${Cost}",
                 runId,
                 passed,
                 start.Questions.Count,
                 reranked.RecallAt5,
+                Average(faithfulness),
                 cost
             );
         }
@@ -177,8 +193,25 @@ public sealed class EvalRunner(
                     break;
             }
         }
-
-        var calls = store.Saved?.Calls ?? [];
+        // The answer's time, as the user would wait for it; the judge comes after.
+        var latencyMs = (int)timeProvider.GetElapsedTime(started).TotalMilliseconds;
+        List<ModelCall> calls = [.. store.Saved?.Calls ?? []];
+        var sources = retrieved?.Sources ?? [];
+        var answer = store.Saved?.Answer?.Text;
+        JudgeVerdict? verdict = null;
+        // Without sources there is nothing to judge against: the reply is the fixed couldn't-find sentence.
+        if (error is null && answer is not null && sources.Count > 0)
+        {
+            var (judged, usage) = await judge.JudgeAsync(
+                question.Question,
+                sources,
+                answer,
+                cancellationToken
+            );
+            verdict = judged;
+            if (usage is not null)
+                calls.Add(new ModelCall(LlmPurpose.Judge, usage));
+        }
         var candidates = retrieved?.CandidateIds ?? [];
         var best = retrieved?.BestIds ?? [];
         int? searchRank = null,
@@ -198,24 +231,23 @@ public sealed class EvalRunner(
 
         var outcome = new EvalOutcome(
             store.Saved?.Answer?.Route.ToString(),
-            store.Saved?.Answer?.Text,
+            answer,
             candidates,
             best,
             searchRank,
             rank,
             error is null
-                ? AnswerChecks.FindFailures(
-                    question,
-                    streamed.ToString(),
-                    retrieved?.SourceCount ?? 0
-                )
+                ? AnswerChecks.FindFailures(question, streamed.ToString(), sources.Count)
                 : [],
             calls.Sum(c => c.Usage.CostUsd),
-            (int)timeProvider.GetElapsedTime(started).TotalMilliseconds,
-            error?.Message
+            latencyMs,
+            error?.Message,
+            verdict
         );
         return new Asked(outcome, calls, error?.Code == AskError.BudgetExceeded);
     }
+
+    private static double? Average(List<int> scores) => scores.Count == 0 ? null : scores.Average();
 
     private sealed record Asked(
         EvalOutcome Outcome,

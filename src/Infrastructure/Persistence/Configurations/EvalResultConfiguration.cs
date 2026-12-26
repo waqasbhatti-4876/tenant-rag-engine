@@ -17,8 +17,10 @@ internal sealed class EvalResultConfiguration : IEntityTypeConfiguration<EvalRes
         builder.PrimitiveCollection(r => r.CandidateChunkIds);
         builder.PrimitiveCollection(r => r.BestChunkIds);
         builder.PrimitiveCollection(r => r.FailedChecks);
+        builder.PrimitiveCollection(r => r.UnsupportedClaims);
 
-        builder.HasIndex(r => r.RunId);
+        // A run asks each golden question once: the key finds its result (hand scores, 05 §7).
+        builder.HasIndex(r => new { r.RunId, r.Key }).IsUnique();
 
         builder
             .HasOne<EvalRun>()

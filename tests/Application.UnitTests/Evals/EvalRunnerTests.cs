@@ -70,21 +70,53 @@ public sealed class EvalRunnerTests
         Assert.Equal(OccupancyHits.Select(h => h.Id), occupancy.CandidateChunkIds);
         Assert.True(occupancy.Passed);
         Assert.Equal(
-            [LlmPurpose.Route, LlmPurpose.EmbedQuery, LlmPurpose.Answer],
+            [LlmPurpose.Route, LlmPurpose.EmbedQuery, LlmPurpose.Answer, LlmPurpose.Judge],
             calls.Select(c => c.Purpose)
         );
-        Assert.Equal(0.0031m, occupancy.CostUsd);
+        Assert.Equal(0.0041m, occupancy.CostUsd);
+        Assert.Equal(
+            (5, 4, "Supported by [1]."),
+            (
+                occupancy.Judgement?.Faithfulness,
+                occupancy.Judgement?.Relevance,
+                occupancy.Judgement?.Reason
+            )
+        );
+        Assert.Contains(
+            "<answer>Occupancy was 99.5% [1].</answer>",
+            Assert.Single(_llm.Judged),
+            StringComparison.Ordinal
+        );
 
-        // Nothing found: the couldn't-find sentence, without paying for an answer.
+        // Nothing found: the couldn't-find sentence, without paying for an answer or a judge.
         var (_, prologis, prologisCalls) = _runs.Results[1];
         Assert.Equal(AnswerPrompt.NotFound, prologis.Answer);
         Assert.True(prologis.Passed);
         Assert.Equal((null, null), (prologis.SearchHitRank, prologis.HitRank));
+        Assert.Null(prologis.Judgement);
         Assert.Equal(2, prologisCalls.Count);
 
         // Retrieval scored on the answerable question only: rank 3, then rank 1 after reranking.
-        Assert.Equal(new EvalScores(2, 1, 1 / 3.0, 1, 1, 0.0042m), _runs.Finished);
+        // The judge's averages are over the one answer it judged.
+        Assert.Equal(new EvalScores(2, 1, 1 / 3.0, 1, 1, 5, 4, 0.0052m), _runs.Finished);
         Assert.Null(_runs.Failed);
+    }
+
+    [Fact]
+    public async Task A_judge_that_is_down_leaves_the_scores_out_and_the_run_goes_on()
+    {
+        _runs.Start = new EvalRunStart(EvalReranker.CrossEncoder, [Occupancy]);
+        _search.Hits[Occupancy.Question] = OccupancyHits;
+        _llm.Answers[Occupancy.Question] = "Occupancy was 99.5% [1].";
+        _llm.JudgeDown = true;
+
+        await RunAsync();
+
+        var (_, occupancy, calls) = Assert.Single(_runs.Results);
+        Assert.True(occupancy.Passed);
+        Assert.Null(occupancy.Judgement);
+        Assert.DoesNotContain(LlmPurpose.Judge, calls.Select(c => c.Purpose));
+        Assert.Equal((null, null), (_runs.Finished?.Faithfulness, _runs.Finished?.Relevance));
     }
 
     [Fact]
@@ -113,10 +145,18 @@ public sealed class EvalRunnerTests
             occupancy.FailedChecks
         );
         Assert.Equal("Occupancy was high [1].", occupancy.Answer);
+        // The judge reads the answer as the user saw it, and judges it although a check failed.
+        Assert.NotNull(occupancy.Judgement);
+        Assert.Contains(
+            "<answer>Occupancy was high [1].</answer>",
+            Assert.Single(_llm.Judged),
+            StringComparison.Ordinal
+        );
         var failed = _runs.Results[1].Outcome;
         Assert.False(failed.Passed);
         Assert.NotNull(failed.Error);
         Assert.Empty(failed.FailedChecks);
+        Assert.Null(failed.Judgement); // no answer, nothing to judge
         Assert.Equal(1, _runs.Finished!.Passed); // Prologis only
     }
 
@@ -161,6 +201,7 @@ public sealed class EvalRunnerTests
         var runner = new EvalRunner(
             _runs,
             new FakeRerankers(_reranker),
+            new AnswerJudge(_llm, NullLogger<AnswerJudge>.Instance),
             new QuestionPlanner(_llm, TimeProvider.System, NullLogger<QuestionPlanner>.Instance),
             new FakeEmbeddings(),
             _search,
@@ -239,6 +280,14 @@ public sealed class EvalRunnerTests
             return Task.CompletedTask;
         }
 
+        public Task<HandScoreOutcome> ScoreByHandAsync(
+            Guid runId,
+            string key,
+            int faithfulness,
+            int relevance,
+            CancellationToken cancellationToken
+        ) => throw new NotSupportedException();
+
         public Task FailAsync(
             Guid runId,
             string error,
@@ -279,12 +328,16 @@ public sealed class EvalRunnerTests
         ) => Task.FromResult<IReadOnlyList<double>>([.. passages.Select((_, i) => (double)i)]);
     }
 
-    /// <summary>The plan keeps the question as typed; the answer depends on the question.</summary>
+    /// <summary>
+    /// The plan keeps the question as typed; the answer depends on the question; the judge gives 5 and 4.
+    /// </summary>
     private sealed class FakeLlm : ILlmClient
     {
         public Dictionary<string, string> Answers { get; } = [];
         public HashSet<string> Failures { get; } = [];
         public List<string> Asked { get; } = [];
+        public List<string> Judged { get; } = [];
+        public bool JudgeDown { get; set; }
 
         public Task<LlmResult<T>> CompleteJsonAsync<T>(
             string systemPrompt,
@@ -293,6 +346,21 @@ public sealed class EvalRunnerTests
         )
             where T : class, new()
         {
+            if (typeof(T) == typeof(JudgeAnswer))
+            {
+                if (JudgeDown)
+                    throw new LlmUnavailableException("down", new HttpRequestException());
+
+                Judged.Add(userMessage);
+                var verdict = new JudgeAnswer
+                {
+                    Reason = "Supported by [1].",
+                    Faithfulness = 5,
+                    Relevance = 4,
+                };
+                return Task.FromResult(new LlmResult<T>((T)(object)verdict, Cost(0.001m)));
+            }
+
             Asked.Add(userMessage);
             var plan = new RouteAnswer { Route = QuestionRoute.Lookup, StandaloneQuery = "" };
             return Task.FromResult(new LlmResult<T>((T)(object)plan, Cost(0.001m)));

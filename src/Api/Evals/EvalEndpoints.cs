@@ -30,6 +30,11 @@ public static class EvalEndpoints
             .MapGet("/runs/{id:guid}/results", ListResultsAsync)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group
+            .MapPut("/runs/{id:guid}/results/{key}/hand-score", ScoreByHandAsync)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return routes;
     }
 
@@ -120,7 +125,49 @@ public static class EvalEndpoints
         await runs.ListResultsAsync(id, cancellationToken) is { } results
             ? TypedResults.Ok(results)
             : TypedResults.NotFound();
+
+    /// <summary>Your scores for one answer of a run, to calibrate the judge (07 §4.3). Free: no AI call.</summary>
+    private static async Task<Results<NoContent, NotFound, ProblemHttpResult>> ScoreByHandAsync(
+        Guid id,
+        string key,
+        HandScoreRequest request,
+        IEvalRuns runs,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!JudgeVerdict.IsScore(request.Faithfulness) || !JudgeVerdict.IsScore(request.Relevance))
+        {
+            return TypedResults.Problem(
+                title: "Invalid score",
+                statusCode: StatusCodes.Status400BadRequest,
+                detail: "Faithfulness and relevance are whole numbers from 1 to 5.",
+                extensions: new Dictionary<string, object?> { ["code"] = "invalid_score" }
+            );
+        }
+
+        var outcome = await runs.ScoreByHandAsync(
+            id,
+            key,
+            request.Faithfulness,
+            request.Relevance,
+            cancellationToken
+        );
+        return outcome switch
+        {
+            HandScoreOutcome.NotFound => TypedResults.NotFound(),
+            HandScoreOutcome.NoAnswer => TypedResults.Problem(
+                title: "No answer to score",
+                statusCode: StatusCodes.Status400BadRequest,
+                detail: "This question failed with an error, so it has no answer.",
+                extensions: new Dictionary<string, object?> { ["code"] = "no_answer" }
+            ),
+            _ => TypedResults.NoContent(),
+        };
+    }
 }
+
+/// <summary>Scores from 1 to 5, on the judge's scale (07 §4.2).</summary>
+public sealed record HandScoreRequest(int Faithfulness, int Relevance);
 
 /// <param name="Reranker">Leave it out for the chat's reranker; None to measure without one (ADR-003).</param>
 public sealed record StartRunRequest(EvalReranker? Reranker);

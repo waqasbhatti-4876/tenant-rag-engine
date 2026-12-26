@@ -39,35 +39,80 @@ public sealed class EvalRuns(
         if (going)
             return new EvalQueueResult(EvalQueueOutcome.RunInProgress);
 
-        var run = EvalRun.Queue(tenantId, reranker, AnswerPrompt.Version, now);
+        var run = EvalRun.Queue(
+            tenantId,
+            reranker,
+            AnswerPrompt.Version,
+            AnswerJudge.PromptVersion,
+            now
+        );
         db.EvalRuns.Add(run);
         await db.SaveChangesAsync(cancellationToken);
         return new EvalQueueResult(EvalQueueOutcome.Queued, run.Id);
     }
 
-    public async Task<IReadOnlyList<EvalRunView>> ListAsync(CancellationToken cancellationToken) =>
-        await db
+    public async Task<IReadOnlyList<EvalRunView>> ListAsync(CancellationToken cancellationToken)
+    {
+        // The counts are subqueries of the one query. "Agreed": both scores there, at most 1 apart
+        // (a missing score makes the difference null, and null is never <= 1).
+        var rows = await db
             .EvalRuns.AsNoTracking()
             .OrderByDescending(r => r.CreatedAt)
             .Take(ListSize)
-            .Select(r => new EvalRunView(
-                r.Id,
-                r.Status,
-                r.Reranker,
-                r.PromptVersion,
-                r.Questions,
-                r.Passed,
-                r.SearchRecallAt5,
-                r.SearchMrr,
-                r.RecallAt5,
-                r.Mrr,
-                r.TotalCostUsd,
-                r.Error,
-                r.CreatedAt,
-                r.StartedAt,
-                r.FinishedAt
-            ))
+            .Select(r => new
+            {
+                Run = r,
+                HandScored = db.EvalResults.Count(e =>
+                    e.RunId == r.Id && e.HumanFaithfulness != null
+                ),
+                FaithfulnessCompared = db.EvalResults.Count(e =>
+                    e.RunId == r.Id && e.HumanFaithfulness != null && e.Faithfulness != null
+                ),
+                FaithfulnessAgreed = db.EvalResults.Count(e =>
+                    e.RunId == r.Id
+                    && e.HumanFaithfulness - e.Faithfulness <= 1
+                    && e.Faithfulness - e.HumanFaithfulness <= 1
+                ),
+                RelevanceCompared = db.EvalResults.Count(e =>
+                    e.RunId == r.Id && e.HumanRelevance != null && e.Relevance != null
+                ),
+                RelevanceAgreed = db.EvalResults.Count(e =>
+                    e.RunId == r.Id
+                    && e.HumanRelevance - e.Relevance <= 1
+                    && e.Relevance - e.HumanRelevance <= 1
+                ),
+            })
             .ToListAsync(cancellationToken);
+
+        return
+        [
+            .. rows.Select(x => new EvalRunView(
+                x.Run.Id,
+                x.Run.Status,
+                x.Run.Reranker,
+                x.Run.PromptVersion,
+                x.Run.Questions,
+                x.Run.Passed,
+                x.Run.SearchRecallAt5,
+                x.Run.SearchMrr,
+                x.Run.RecallAt5,
+                x.Run.Mrr,
+                x.Run.JudgePromptVersion,
+                x.Run.Faithfulness,
+                x.Run.Relevance,
+                new EvalCalibration(
+                    x.HandScored,
+                    Share(x.FaithfulnessAgreed, x.FaithfulnessCompared),
+                    Share(x.RelevanceAgreed, x.RelevanceCompared)
+                ),
+                x.Run.TotalCostUsd,
+                x.Run.Error,
+                x.Run.CreatedAt,
+                x.Run.StartedAt,
+                x.Run.FinishedAt
+            )),
+        ];
+    }
 
     public async Task<IReadOnlyList<EvalResultView>?> ListResultsAsync(
         Guid runId,
@@ -93,7 +138,13 @@ public sealed class EvalRuns(
                 r.FailedChecks,
                 r.CostUsd,
                 r.LatencyMs,
-                r.Error
+                r.Error,
+                r.Faithfulness,
+                r.Relevance,
+                r.UnsupportedClaims,
+                r.JudgeReason,
+                r.HumanFaithfulness,
+                r.HumanRelevance
             ))
             .ToListAsync(cancellationToken);
     }
@@ -195,6 +246,28 @@ public sealed class EvalRuns(
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task<HandScoreOutcome> ScoreByHandAsync(
+        Guid runId,
+        string key,
+        int faithfulness,
+        int relevance,
+        CancellationToken cancellationToken
+    )
+    {
+        var result = await db.EvalResults.FirstOrDefaultAsync(
+            r => r.RunId == runId && r.Key == key,
+            cancellationToken
+        );
+        if (result is null)
+            return HandScoreOutcome.NotFound;
+        if (result.Answer is null)
+            return HandScoreOutcome.NoAnswer;
+
+        result.ScoreByHand(faithfulness, relevance);
+        await db.SaveChangesAsync(cancellationToken);
+        return HandScoreOutcome.Saved;
+    }
+
     public async Task FailAsync(
         Guid runId,
         string error,
@@ -212,4 +285,6 @@ public sealed class EvalRuns(
         ?? throw new InvalidOperationException("An eval run belongs to a tenant.");
 
     private DateTimeOffset Now() => timeProvider.GetUtcNow();
+
+    private static double? Share(int part, int whole) => whole == 0 ? null : (double)part / whole;
 }

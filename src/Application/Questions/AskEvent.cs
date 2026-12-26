@@ -26,11 +26,12 @@ public sealed record AskCitation(Citation Citation) : AskEvent;
 /// </summary>
 /// <param name="CandidateIds">Hybrid search's candidates, best first.</param>
 /// <param name="BestIds">The children the reranker kept, best first.</param>
-/// <param name="SourceCount">How many numbered sources the answer prompt got: a citation [n] above it is invalid.</param>
+/// <param name="Sources">The numbered sources the answer prompt got: a citation [n] above their count is
+/// invalid, and the judge reads them (07 §4.2).</param>
 public sealed record AskRetrieved(
     IReadOnlyList<Guid> CandidateIds,
     IReadOnlyList<Guid> BestIds,
-    int SourceCount
+    IReadOnlyList<Source> Sources
 ) : AskEvent;
 
 /// <summary>The answer is complete and saved. Always the last event, unless there was an error.</summary>

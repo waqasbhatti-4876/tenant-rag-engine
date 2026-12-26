@@ -65,7 +65,12 @@ public sealed class EvalRunJobTests(EvalRunJobTests.Factory api)
 
         Assert.Equal(EvalRunStatus.Finished, run.Status);
         Assert.Equal((1, 1, 1.0, 1.0), (run.Questions, run.Passed, run.RecallAt5, run.Mrr));
-        Assert.Equal(0.0041m, run.TotalCostUsd); // plan 0.002 + embedding 0.0001 + answer 0.002
+        // Plan 0.002 + embedding 0.0001 + answer 0.002 + judge 0.002.
+        Assert.Equal(0.0061m, run.TotalCostUsd);
+        Assert.Equal(
+            ("judge.v1", 5.0, 5.0),
+            (run.JudgePromptVersion, run.Faithfulness, run.Relevance)
+        );
         var result = Assert.Single(
             (
                 await client.GetFromJsonAsync<List<EvalResultView>>(
@@ -78,6 +83,10 @@ public sealed class EvalRunJobTests(EvalRunJobTests.Factory api)
         Assert.Equal(
             ("t-001", "The answer [1].", 1, true),
             (result.Key, result.Answer, result.HitRank, result.Passed)
+        );
+        Assert.Equal(
+            (5, 5, "Supported by [1]."),
+            (result.Faithfulness, result.Relevance, result.JudgeReason)
         );
     }
 

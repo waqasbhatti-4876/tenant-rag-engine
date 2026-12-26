@@ -31,6 +31,13 @@ public sealed class EvalRun : Entity, ITenantOwned
     public double? RecallAt5 { get; private set; }
     public double? Mrr { get; private set; }
 
+    /// <summary>The judge prompt the run used (07 §4.2); null for runs from before the judge.</summary>
+    public string? JudgePromptVersion { get; private set; }
+
+    /// <summary>The judge's average scores (1-5) over the answers it judged; null when it judged none.</summary>
+    public double? Faithfulness { get; private set; }
+    public double? Relevance { get; private set; }
+
     public decimal TotalCostUsd { get; private set; }
     public string? Error { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -43,19 +50,21 @@ public sealed class EvalRun : Entity, ITenantOwned
         Guid tenantId,
         EvalReranker reranker,
         string promptVersion,
+        string judgePromptVersion,
         DateTimeOffset now
     )
     {
         if (tenantId == Guid.Empty)
             throw new ArgumentException("Tenant is required.", nameof(tenantId));
         ArgumentException.ThrowIfNullOrWhiteSpace(promptVersion);
-
+        ArgumentException.ThrowIfNullOrWhiteSpace(judgePromptVersion);
         return new EvalRun
         {
             TenantId = tenantId,
             Status = EvalRunStatus.Queued,
             Reranker = reranker,
             PromptVersion = promptVersion,
+            JudgePromptVersion = judgePromptVersion,
             CreatedAt = now,
         };
     }
@@ -83,6 +92,8 @@ public sealed class EvalRun : Entity, ITenantOwned
         SearchMrr = scores.SearchMrr;
         RecallAt5 = scores.RecallAt5;
         Mrr = scores.Mrr;
+        Faithfulness = scores.Faithfulness;
+        Relevance = scores.Relevance;
         TotalCostUsd = scores.CostUsd;
         FinishedAt = now;
     }
@@ -102,11 +113,14 @@ public sealed class EvalRun : Entity, ITenantOwned
 }
 
 /// <summary>What a finished run measured.</summary>
+/// <param name="Faithfulness">The judge's average; null when it judged no answer.</param>
 public sealed record EvalScores(
     int Passed,
     double SearchRecallAt5,
     double SearchMrr,
     double RecallAt5,
     double Mrr,
+    double? Faithfulness,
+    double? Relevance,
     decimal CostUsd
 );

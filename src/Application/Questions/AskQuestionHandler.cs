@@ -273,7 +273,7 @@ public sealed class AskQuestionHandler(
                 new AskRetrieved(
                     [.. candidates.Select(hit => hit.ChunkId)],
                     [.. best.Select(hit => hit.ChunkId)],
-                    sources.Count
+                    sources
                 )
             );
         }

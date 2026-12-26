@@ -79,18 +79,20 @@ public sealed class EvalRunsTests(PostgresFixture db)
             [],
             0.003m,
             1200,
-            null
+            null,
+            new JudgeVerdict(4, 5, ["It rose in 2025."], "One claim has no source.")
         );
         ModelCall[] calls =
         [
             new(LlmPurpose.Route, Usage(0.001m)),
-            new(LlmPurpose.Answer, Usage(0.002m)),
+            new(LlmPurpose.Answer, Usage(0.0019m)),
+            new(LlmPurpose.Judge, Usage(0.0001m)),
         ];
         await UseAsync(_acme, runs =>
             runs.SaveResultAsync(runId, start.Questions[0], outcome, calls, Ct)
         );
         await UseAsync(_acme, runs =>
-            runs.FinishAsync(runId, new EvalScores(1, 1, 1, 0, 0, 0.003m), Ct)
+            runs.FinishAsync(runId, new EvalScores(1, 1, 1, 0, 0, 4, 5, 0.003m), Ct)
         );
 
         var run = Assert.Single(await UseAsync(_acme, runs => runs.ListAsync(Ct)));
@@ -98,6 +100,11 @@ public sealed class EvalRunsTests(PostgresFixture db)
             (EvalRunStatus.Finished, 1, 1, 0.003m),
             (run.Status, run.Questions, run.Passed, run.TotalCostUsd)
         );
+        Assert.Equal(
+            ("judge.v1", 4.0, 5.0),
+            (run.JudgePromptVersion, run.Faithfulness, run.Relevance)
+        );
+        Assert.Equal(new EvalCalibration(0, null, null), run.Calibration);
         var result = Assert.Single(
             (await UseAsync(_acme, runs => runs.ListResultsAsync(runId, Ct)))!
         );
@@ -105,6 +112,11 @@ public sealed class EvalRunsTests(PostgresFixture db)
             ("nw-001", "Occupancy was 99.5% [1].", 1, true),
             (result.Key, result.Answer, result.SearchHitRank, result.Passed)
         );
+        Assert.Equal(
+            (4, 5, "One claim has no source."),
+            (result.Faithfulness, result.Relevance, result.JudgeReason)
+        );
+        Assert.Equal(["It rose in 2025."], result.UnsupportedClaims);
 
         // The costs count towards the budget, as calls without a chat message.
         await using var migrator = db.CreateMigrationContext();
@@ -169,6 +181,7 @@ public sealed class EvalRunsTests(PostgresFixture db)
                     _acme.Id,
                     EvalReranker.CrossEncoder,
                     "answer.v1",
+                    "judge.v1",
                     DateTimeOffset.UtcNow.AddHours(-3)
                 )
             );
@@ -210,6 +223,60 @@ public sealed class EvalRunsTests(PostgresFixture db)
     }
 
     [Fact]
+    public async Task Scores_by_hand_are_saved_and_the_run_shows_how_often_the_judge_agreed()
+    {
+        GoldenQuestion[] more =
+        [
+            Golden("nw-002", GoldenCategory.Lookup),
+            Golden("nw-003", GoldenCategory.Lookup),
+            Golden("nw-004", GoldenCategory.Unanswerable),
+        ];
+        await using (var migrator = db.CreateMigrationContext())
+        {
+            migrator.AddRange(more);
+            await migrator.SaveChangesAsync(Ct);
+        }
+
+        var runId = (await UseAsync(_acme, runs => runs.QueueAsync(EvalReranker.None, Ct)))
+            .RunId!
+            .Value;
+        var start = (await UseAsync(_acme, runs => runs.StartAsync(runId, Ct)))!;
+        var byKey = start.Questions.ToDictionary(q => q.Key);
+        // Judge 5/5, judge 2/4, judge down, and a question that failed.
+        (string Key, EvalOutcome Outcome)[] saved =
+        [
+            ("nw-001", Answered(new JudgeVerdict(5, 5, [], "Supported."))),
+            ("nw-002", Answered(new JudgeVerdict(2, 4, ["A"], "Wrong figure."))),
+            ("nw-003", Answered(null)),
+            ("nw-004", new EvalOutcome(null, null, [], [], null, null, [], 0m, 10, "Down.", null)),
+        ];
+        foreach (var (key, outcome) in saved)
+        {
+            await UseAsync(_acme, runs => runs.SaveResultAsync(runId, byKey[key], outcome, [], Ct));
+        }
+
+        Task<HandScoreOutcome> ScoreAsync(string key, int f, int r) =>
+            UseAsync(_acme, runs => runs.ScoreByHandAsync(runId, key, f, r, Ct));
+        Assert.Equal(HandScoreOutcome.Saved, await ScoreAsync("nw-001", 1, 1));
+        Assert.Equal(HandScoreOutcome.Saved, await ScoreAsync("nw-001", 4, 2)); // the second replaces the first
+        Assert.Equal(HandScoreOutcome.Saved, await ScoreAsync("nw-002", 5, 4));
+        Assert.Equal(HandScoreOutcome.Saved, await ScoreAsync("nw-003", 3, 3));
+        Assert.Equal(HandScoreOutcome.NoAnswer, await ScoreAsync("nw-004", 3, 3));
+        Assert.Equal(HandScoreOutcome.NotFound, await ScoreAsync("nw-999", 3, 3));
+        Assert.Equal(
+            HandScoreOutcome.NotFound,
+            await UseAsync(NewTenantId(), runs => runs.ScoreByHandAsync(runId, "nw-001", 3, 3, Ct))
+        );
+
+        var results = (await UseAsync(_acme, runs => runs.ListResultsAsync(runId, Ct)))!;
+        Assert.Equal((4, 2), (results[0].HumanFaithfulness, results[0].HumanRelevance));
+        // Three scored by hand, two of them also judged: faithfulness 5 vs 4 agrees, 2 vs 5 does not;
+        // relevance 5 vs 2 does not, 4 vs 4 does.
+        var run = Assert.Single(await UseAsync(_acme, runs => runs.ListAsync(Ct)));
+        Assert.Equal(new EvalCalibration(3, 0.5, 0.5), run.Calibration);
+    }
+
+    [Fact]
     public async Task Another_tenants_runs_are_out_of_reach()
     {
         var runId = (await UseAsync(_acme, runs => runs.QueueAsync(EvalReranker.CrossEncoder, Ct)))
@@ -243,6 +310,26 @@ public sealed class EvalRunsTests(PostgresFixture db)
     }
 
     private static Guid NewTenantId() => Guid.CreateVersion7();
+
+    private GoldenQuestion Golden(string key, GoldenCategory category) =>
+        GoldenQuestion.Create(
+            _acme.Id,
+            key,
+            new GoldenEntry(
+                $"Question {key}?",
+                category,
+                category == GoldenCategory.Unanswerable
+                    ? "I couldn't find this in your documents."
+                    : "An answer.",
+                category == GoldenCategory.Unanswerable ? null : _report.Id,
+                category == GoldenCategory.Unanswerable ? [] : [1],
+                [],
+                []
+            )
+        );
+
+    private static EvalOutcome Answered(JudgeVerdict? verdict) =>
+        new("Lookup", "An answer [1].", [], [], null, null, [], 0.001m, 900, null, verdict);
 
     private static LlmUsage Usage(decimal usd) => new("model", 100, 10, 0, 0, usd, 50);
 

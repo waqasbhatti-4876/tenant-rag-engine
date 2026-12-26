@@ -46,6 +46,22 @@ public sealed class EvalResult : Entity, ITenantOwned
     /// <summary>Why no answer came: the answer service was down, for example. Safe to show.</summary>
     public string? Error { get; private set; }
 
+    /// <summary>
+    /// The judge's scores (07 §4.2), 1-5. Null when it did not judge: no answer, no sources, or the judge
+    /// did not answer.
+    /// </summary>
+    public int? Faithfulness { get; private set; }
+    public int? Relevance { get; private set; }
+
+    /// <summary>The claims the judge found no support for in the sources.</summary>
+    public IReadOnlyList<string> UnsupportedClaims { get; private set; } = [];
+
+    public string? JudgeReason { get; private set; }
+
+    /// <summary>A person's scores for the same answer, to calibrate the judge (07 §4.3).</summary>
+    public int? HumanFaithfulness { get; private set; }
+    public int? HumanRelevance { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     private EvalResult() { } // used by EF Core
@@ -81,8 +97,26 @@ public sealed class EvalResult : Entity, ITenantOwned
             CostUsd = outcome.CostUsd,
             LatencyMs = outcome.LatencyMs,
             Error = outcome.Error,
+            Faithfulness = outcome.Judgement?.Faithfulness,
+            Relevance = outcome.Judgement?.Relevance,
+            UnsupportedClaims = [.. outcome.Judgement?.UnsupportedClaims ?? []],
+            JudgeReason = outcome.Judgement?.Reason,
             CreatedAt = now,
         };
+    }
+
+    /// <summary>Scores the answer by hand, on the judge's scale, without seeing the judge's scores.</summary>
+    public void ScoreByHand(int faithfulness, int relevance)
+    {
+        if (Answer is null)
+            throw new DomainException("Only an answer can be scored; this question failed.");
+        if (!JudgeVerdict.IsScore(faithfulness))
+            throw new ArgumentOutOfRangeException(nameof(faithfulness), "From 1 to 5.");
+        if (!JudgeVerdict.IsScore(relevance))
+            throw new ArgumentOutOfRangeException(nameof(relevance), "From 1 to 5.");
+
+        HumanFaithfulness = faithfulness;
+        HumanRelevance = relevance;
     }
 }
 
@@ -97,7 +131,8 @@ public sealed record EvalOutcome(
     IReadOnlyList<string> FailedChecks,
     decimal CostUsd,
     int LatencyMs,
-    string? Error
+    string? Error,
+    JudgeVerdict? Judgement
 )
 {
     /// <summary>An answer came, and every check passed.</summary>

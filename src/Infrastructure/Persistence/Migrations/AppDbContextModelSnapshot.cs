@@ -381,6 +381,10 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("failed_checks");
 
+                    b.Property<int?>("Faithfulness")
+                        .HasColumnType("integer")
+                        .HasColumnName("faithfulness");
+
                     b.Property<Guid?>("GoldenQuestionId")
                         .HasColumnType("uuid")
                         .HasColumnName("golden_question_id");
@@ -388,6 +392,18 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     b.Property<int?>("HitRank")
                         .HasColumnType("integer")
                         .HasColumnName("hit_rank");
+
+                    b.Property<int?>("HumanFaithfulness")
+                        .HasColumnType("integer")
+                        .HasColumnName("human_faithfulness");
+
+                    b.Property<int?>("HumanRelevance")
+                        .HasColumnType("integer")
+                        .HasColumnName("human_relevance");
+
+                    b.Property<string>("JudgeReason")
+                        .HasColumnType("text")
+                        .HasColumnName("judge_reason");
 
                     b.Property<string>("Key")
                         .IsRequired()
@@ -407,6 +423,10 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("question");
 
+                    b.Property<int?>("Relevance")
+                        .HasColumnType("integer")
+                        .HasColumnName("relevance");
+
                     b.Property<string>("Route")
                         .HasColumnType("text")
                         .HasColumnName("route");
@@ -423,17 +443,23 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
+                    b.PrimitiveCollection<string[]>("UnsupportedClaims")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("unsupported_claims");
+
                     b.HasKey("Id")
                         .HasName("pk_eval_results");
 
                     b.HasIndex("GoldenQuestionId")
                         .HasDatabaseName("ix_eval_results_golden_question_id");
 
-                    b.HasIndex("RunId")
-                        .HasDatabaseName("ix_eval_results_run_id");
-
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_eval_results_tenant_id");
+
+                    b.HasIndex("RunId", "Key")
+                        .IsUnique()
+                        .HasDatabaseName("ix_eval_results_run_id_key");
 
                     b.ToTable("eval_results", (string)null);
                 });
@@ -452,9 +478,17 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("error");
 
+                    b.Property<double?>("Faithfulness")
+                        .HasColumnType("double precision")
+                        .HasColumnName("faithfulness");
+
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
+
+                    b.Property<string>("JudgePromptVersion")
+                        .HasColumnType("text")
+                        .HasColumnName("judge_prompt_version");
 
                     b.Property<double?>("Mrr")
                         .HasColumnType("double precision")
@@ -476,6 +510,10 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     b.Property<double?>("RecallAt5")
                         .HasColumnType("double precision")
                         .HasColumnName("recall_at5");
+
+                    b.Property<double?>("Relevance")
+                        .HasColumnType("double precision")
+                        .HasColumnName("relevance");
 
                     b.Property<string>("Reranker")
                         .IsRequired()
