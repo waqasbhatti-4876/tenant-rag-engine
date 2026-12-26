@@ -612,6 +612,253 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/evals/golden-questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoldenQuestionView"][];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GoldenSetRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GoldenImportResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/evals/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvalRunView"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": null | components["schemas"]["StartRunRequest"];
+                };
+            };
+            responses: {
+                /** @description Accepted */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StartRunResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/evals/runs/{id}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["EvalResultView"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/evals/runs/{id}/results/{key}/hand-score": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    key: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["HandScoreRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/problem+json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -681,6 +928,123 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             readyAt: null | string;
+        };
+        EvalCalibration: {
+            /** Format: int32 */
+            handScored: number;
+            /** Format: double */
+            faithfulnessAgreement: null | number;
+            /** Format: double */
+            relevanceAgreement: null | number;
+        };
+        /** @enum {unknown} */
+        EvalReranker: "CrossEncoder" | "None";
+        EvalResultView: {
+            key: string;
+            question: string;
+            category: components["schemas"]["GoldenCategory"];
+            route: null | string;
+            answer: null | string;
+            /** Format: int32 */
+            searchHitRank: null | number;
+            /** Format: int32 */
+            hitRank: null | number;
+            passed: boolean;
+            failedChecks: string[];
+            /** Format: double */
+            costUsd: number;
+            /** Format: int32 */
+            latencyMs: number;
+            error: null | string;
+            /** Format: int32 */
+            faithfulness: null | number;
+            /** Format: int32 */
+            relevance: null | number;
+            unsupportedClaims: string[];
+            judgeReason: null | string;
+            /** Format: int32 */
+            humanFaithfulness: null | number;
+            /** Format: int32 */
+            humanRelevance: null | number;
+        };
+        /** @enum {unknown} */
+        EvalRunStatus: "Queued" | "Running" | "Finished" | "Failed";
+        EvalRunView: {
+            /** Format: uuid */
+            id: string;
+            status: components["schemas"]["EvalRunStatus"];
+            reranker: components["schemas"]["EvalReranker"];
+            promptVersion: string;
+            /** Format: int32 */
+            questions: number;
+            /** Format: int32 */
+            passed: number;
+            /** Format: double */
+            searchRecallAt5: null | number;
+            /** Format: double */
+            searchMrr: null | number;
+            /** Format: double */
+            recallAt5: null | number;
+            /** Format: double */
+            mrr: null | number;
+            judgePromptVersion: null | string;
+            /** Format: double */
+            faithfulness: null | number;
+            /** Format: double */
+            relevance: null | number;
+            calibration: components["schemas"]["EvalCalibration"];
+            /** Format: double */
+            totalCostUsd: number;
+            error: null | string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            startedAt: null | string;
+            /** Format: date-time */
+            finishedAt: null | string;
+        };
+        /** @enum {unknown} */
+        GoldenCategory: "Lookup" | "Compare" | "Unanswerable" | "Injection";
+        GoldenImportResponse: {
+            /** Format: int32 */
+            added: number;
+            /** Format: int32 */
+            changed: number;
+            /** Format: int32 */
+            unchanged: number;
+            /** Format: int32 */
+            removed: number;
+        };
+        GoldenQuestionInput: {
+            key: null | string;
+            question: null | string;
+            category: components["schemas"]["GoldenCategory"];
+            expectedAnswer: null | string;
+            expectedDocument: null | string;
+            expectedPages: null | number[];
+            mustContain: null | string[];
+            mustNotContain: null | string[];
+        };
+        GoldenQuestionView: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            question: string;
+            category: components["schemas"]["GoldenCategory"];
+            expectedAnswer: string;
+            expectedDocument: null | string;
+            expectedPages: number[];
+            mustContain: string[];
+            mustNotContain: string[];
+        };
+        GoldenSetRequest: {
+            questions: null | components["schemas"]["GoldenQuestionInput"][];
+        };
+        HandScoreRequest: {
+            /** Format: int32 */
+            faithfulness: number;
+            /** Format: int32 */
+            relevance: number;
         };
         HttpValidationProblemDetails: {
             type?: null | string;
@@ -755,6 +1119,13 @@ export interface components {
             page: number;
             boundingBoxes: components["schemas"]["BoundingBox"][];
             snippet: null | string;
+        };
+        StartRunRequest: {
+            reranker: null | components["schemas"]["EvalReranker"];
+        };
+        StartRunResponse: {
+            /** Format: uuid */
+            runId: string;
         };
         /** Format: binary */
         Stream: string;

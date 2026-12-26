@@ -1,4 +1,9 @@
-import type { UsageReport } from '../../core/api/api-types';
+import type {
+  EvalResultView,
+  EvalRunView,
+  GoldenQuestionView,
+  UsageReport,
+} from '../../core/api/api-types';
 
 // Test data for the admin specs (not a spec itself, so its tests don't run twice).
 
@@ -43,4 +48,70 @@ export function aUsageReport(change: Partial<UsageReport> = {}): UsageReport {
     ],
     ...change,
   };
+}
+
+/** A finished Northwind run with the judge, not calibrated. */
+export function aRun(change: Partial<EvalRunView> = {}): EvalRunView {
+  return {
+    id: '01a2b287-0000-7000-8000-000000000001',
+    status: 'Finished',
+    reranker: 'CrossEncoder',
+    promptVersion: 'answer.v1',
+    questions: 35,
+    passed: 28,
+    searchRecallAt5: 0.58,
+    searchMrr: 0.47,
+    recallAt5: 0.71,
+    mrr: 0.57,
+    judgePromptVersion: 'judge.v1',
+    faithfulness: 4.94,
+    relevance: 4.71,
+    calibration: { handScored: 0, faithfulnessAgreement: null, relevanceAgreement: null },
+    totalCostUsd: 0.3925,
+    error: null,
+    createdAt: '2026-12-26T12:25:37Z',
+    startedAt: '2026-12-26T12:25:38Z',
+    finishedAt: '2026-12-26T12:29:10Z',
+    ...change,
+  };
+}
+
+/** One question's result: passed, found at rank 3 then 1, judged 5 and 4. */
+export function aResult(change: Partial<EvalResultView> = {}): EvalResultView {
+  return {
+    key: 'nw-001',
+    question: 'What was the occupancy rate?',
+    category: 'Lookup',
+    route: 'Lookup',
+    answer: 'Occupancy was 98.2% [1].',
+    searchHitRank: 3,
+    hitRank: 1,
+    passed: true,
+    failedChecks: [],
+    costUsd: 0.0112,
+    latencyMs: 4100,
+    error: null,
+    faithfulness: 5,
+    relevance: 4,
+    unsupportedClaims: [],
+    judgeReason: 'Supported by [1].',
+    humanFaithfulness: null,
+    humanRelevance: null,
+    ...change,
+  };
+}
+
+/** A golden set of n questions (only its length matters to the page). */
+export function aGoldenSet(n: number): GoldenQuestionView[] {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `q-${i}`,
+    key: `nw-${String(i + 1).padStart(3, '0')}`,
+    question: `Question ${i + 1}?`,
+    category: 'Lookup',
+    expectedAnswer: 'An answer.',
+    expectedDocument: 'report.pdf',
+    expectedPages: [1],
+    mustContain: [],
+    mustNotContain: [],
+  }));
 }

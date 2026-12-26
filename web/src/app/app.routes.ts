@@ -38,9 +38,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/chat/chat.page').then((m) => m.ChatPage),
       },
       {
-        // Admins only (05 §2); the evals page joins usage here in Week 4.
+        // Admins only (05 §2), with tabs between the admin pages.
         path: 'admin',
         canMatch: [adminGuard],
+        loadComponent: () => import('./features/admin/admin.layout').then((m) => m.AdminLayout),
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'usage' },
           {
@@ -48,8 +49,14 @@ export const routes: Routes = [
             title: 'Usage · TenantRAG',
             loadComponent: () => import('./features/admin/usage.page').then((m) => m.UsagePage),
           },
+          {
+            path: 'evals',
+            title: 'Evals · TenantRAG',
+            loadComponent: () => import('./features/admin/evals.page').then((m) => m.EvalsPage),
+          },
         ],
       },
+
     ],
   },
   { path: '**', redirectTo: '' },
