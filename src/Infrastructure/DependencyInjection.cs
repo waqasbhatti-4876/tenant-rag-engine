@@ -308,8 +308,8 @@ public static class DependencyInjection
             .AddOptions<AnthropicOptions>()
             .Bind(configuration.GetSection(AnthropicOptions.SectionName))
             .Validate(
-                o => !string.IsNullOrWhiteSpace((o.ApiKey)),
-                "Anthropic:ApiKey is required (user-secrets)."
+                o => !string.IsNullOrWhiteSpace(o.ApiKey),
+                "Anthropic:ApiKey is required: user-secrets, or ANTHROPIC_API_KEY in .env for Docker."
             )
             .Validate<IOptions<PricingOptions>>(
                 (o, prices) => prices.Value.Models.ContainsKey(o.FastModel),
