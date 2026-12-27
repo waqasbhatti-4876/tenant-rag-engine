@@ -54,6 +54,12 @@ export const routes: Routes = [
             title: 'Evals · TenantRAG',
             loadComponent: () => import('./features/admin/evals.page').then((m) => m.EvalsPage),
           },
+          {
+            path: 'settings',
+            title: 'Settings · TenantRAG',
+            loadComponent: () =>
+              import('./features/admin/settings.page').then((m) => m.SettingsPage),
+          },
         ],
       },
     ],

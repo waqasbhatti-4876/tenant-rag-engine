@@ -2,11 +2,11 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
-import type { DemoAccount } from '../../core/api/api-types';
+import type { AiProvider, DemoAccounts } from '../../core/api/api-types';
 import { AuthService } from '../../core/auth/auth.service';
 import { LoginPage, safeReturnUrl } from './login.page';
 
-const demoTenants: DemoAccount[] = [
+const demoTenants: DemoAccounts['accounts'] = [
   { tenantSlug: 'northwind', label: 'Northwind (Real Estate)' },
   { tenantSlug: 'contoso', label: 'Contoso (Finance)' },
 ];
@@ -17,8 +17,8 @@ describe('LoginPage', () => {
   const signIn = vi.fn();
   const signInAsDemo = vi.fn();
 
-  /** Opens the page; the Api offers these demo tenants. */
-  async function render(demoAccounts = demoTenants): Promise<void> {
+  /** Opens the page; the Api offers these demo tenants, or misses these keys. */
+  async function render(accounts = demoTenants, missingKeys: AiProvider[] = []): Promise<void> {
     signIn.mockReset();
     signInAsDemo.mockReset();
     TestBed.configureTestingModule({
@@ -27,7 +27,7 @@ describe('LoginPage', () => {
         provideRouter([]),
         {
           provide: AuthService,
-          useValue: { signIn, signInAsDemo, demoAccounts: () => of(demoAccounts) },
+          useValue: { signIn, signInAsDemo, demoAccounts: () => of({ accounts, missingKeys }) },
         },
       ],
     });
@@ -103,6 +103,18 @@ describe('LoginPage', () => {
     await render([]);
 
     expect(page.querySelector('section')).toBeNull();
+    expect(page.textContent).not.toContain('API key');
+  });
+
+  it.each<[AiProvider[], string]>([
+    [['OpenAi'], 'has to set OPENAI_API_KEY in .env,'],
+    [['Anthropic', 'OpenAi'], 'has to set ANTHROPIC_API_KEY and OPENAI_API_KEY in .env,'],
+  ])('says which keys the demo still needs (%s)', async (missing, message) => {
+    await render([], missing);
+
+    expect(demoButtons()).toEqual([]);
+    const status = page.querySelector('[role=status]')?.textContent?.replace(/\s+/g, ' ');
+    expect(status).toContain(message);
   });
 
   it('enters the demo as the chosen tenant, with every button disabled meanwhile', async () => {

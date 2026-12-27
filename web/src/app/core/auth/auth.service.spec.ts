@@ -102,9 +102,10 @@ describe('AuthService', () => {
   it('lists the demo tenants the Api offers', async () => {
     const accounts = firstValueFrom(TestBed.inject(AuthService).demoAccounts());
 
-    http.expectOne('/api/v1/auth/demo-accounts').flush([{ tenantSlug: 'northwind', label: 'N' }]);
+    const demo = { accounts: [{ tenantSlug: 'northwind', label: 'N' }], missingKeys: [] };
+    http.expectOne('/api/v1/auth/demo-accounts').flush(demo);
 
-    expect(await accounts).toEqual([{ tenantSlug: 'northwind', label: 'N' }]);
+    expect(await accounts).toEqual(demo);
   });
 
   it('offers no demo when the Api cannot say', async () => {
@@ -112,7 +113,7 @@ describe('AuthService', () => {
 
     http.expectOne('/api/v1/auth/demo-accounts').flush(null, { status: 0, statusText: 'Unknown' });
 
-    expect(await accounts).toEqual([]);
+    expect(await accounts).toEqual({ accounts: [], missingKeys: [] });
   });
 
   it.each([

@@ -25,5 +25,6 @@ export class AdminLayout {
   protected readonly links = [
     { path: 'usage', label: 'Usage' },
     { path: 'evals', label: 'Evals' },
+    { path: 'settings', label: 'Settings' },
   ];
 }

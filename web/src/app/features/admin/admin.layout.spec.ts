@@ -43,5 +43,6 @@ describe('AdminLayout', () => {
     expect(tab(page, 'Evals').getAttribute('aria-current')).toBe('page');
     expect(tab(page, 'Usage').getAttribute('aria-current')).toBeNull();
     expect(tab(page, 'Usage').getAttribute('href')).toBe('/admin/usage');
+    expect(tab(page, 'Settings').getAttribute('href')).toBe('/admin/settings');
   });
 });

@@ -1,4 +1,5 @@
 import type {
+  ApiKeysStatus,
   EvalResultView,
   EvalRunView,
   GoldenQuestionView,
@@ -114,4 +115,21 @@ export function aGoldenSet(n: number): GoldenQuestionView[] {
     mustContain: [],
     mustNotContain: [],
   }));
+}
+
+/** The team has its own Claude key and uses the shared OpenAI key. */
+export function aKeysStatus(change: Partial<ApiKeysStatus> = {}): ApiKeysStatus {
+  return {
+    canSave: true,
+    keys: [
+      {
+        provider: 'Anthropic',
+        source: 'Own',
+        lastFour: '1234',
+        updatedAt: '2026-12-28T09:30:00Z',
+      },
+      { provider: 'OpenAi', source: 'Shared', lastFour: null, updatedAt: null },
+    ],
+    ...change,
+  };
 }

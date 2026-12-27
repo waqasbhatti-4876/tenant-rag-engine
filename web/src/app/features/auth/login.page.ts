@@ -1,13 +1,19 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { AuthService } from '../../core/auth/auth.service';
+import { AuthService, NO_DEMO } from '../../core/auth/auth.service';
 import { Alert, Button, Card, FormField, Input } from '../../shared/ui';
+import { AiProvider } from '../../core/api/api-types';
 
 /** What is signing in right now: the form, or the demo button of one tenant. */
 type Pending = { kind: 'password' } | { kind: 'demo'; tenantSlug: string };
+/** The names in .env (see .env.example). */
+const envNames: Record<AiProvider, string> = {
+  Anthropic: 'ANTHROPIC_API_KEY',
+  OpenAi: 'OPENAI_API_KEY',
+};
 
 @Component({
   selector: 'app-login-page',
@@ -47,13 +53,13 @@ type Pending = { kind: 'password' } | { kind: 'demo'; tenantSlug: string };
         </button>
       </form>
 
-      @if (demoAccounts().length > 0) {
+      @if (demo().accounts.length > 0) {
         <section class="mt-6 border-t border-line pt-6" aria-labelledby="demo-heading">
           <h2 id="demo-heading" class="mb-3 text-sm text-ink-muted">
             Or try the demo, no account needed:
           </h2>
           <div class="space-y-2">
-            @for (account of demoAccounts(); track account.tenantSlug) {
+            @for (account of demo().accounts; track account.tenantSlug) {
               <button
                 uiButton
                 type="button"
@@ -68,6 +74,17 @@ type Pending = { kind: 'password' } | { kind: 'demo'; tenantSlug: string };
             }
           </div>
         </section>
+      } @else if (missingKeys().length > 0) {
+        <ui-alert tone="warning" class="mt-6">
+          <p class="font-medium">The demo needs API keys</p>
+          <p class="mt-1">
+            Whoever runs this app has to set
+            @for (key of missingKeys(); track key; let last = $last) {
+              <code class="font-mono text-xs">{{ key }}</code>{{ last ? '' : ' and ' }}
+            }
+            in <code class="font-mono text-xs">.env</code>, then start the app again.
+          </p>
+        </ui-alert>
       }
     </ui-card>
   `,
@@ -79,8 +96,11 @@ export class LoginPage {
   /** From the query string (?returnUrl=/chat), bound by withComponentInputBinding. */
   readonly returnUrl = input<string>();
 
-  /** Empty when the demo is off: then the page shows no demo buttons. */
-  protected readonly demoAccounts = toSignal(this.auth.demoAccounts(), { initialValue: [] });
+  /** Without accounts the page shows no demo buttons, but it says so when only a key is missing. */
+  protected readonly demo = toSignal(this.auth.demoAccounts(), { initialValue: NO_DEMO });
+  protected readonly missingKeys = computed(() =>
+    this.demo().missingKeys.map((provider) => envNames[provider]),
+  );
 
   protected readonly pending = signal<Pending | null>(null);
   protected readonly error = signal<string | null>(null);

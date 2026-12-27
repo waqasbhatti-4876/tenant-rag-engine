@@ -1,6 +1,6 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import type {
-  DemoAccount,
+  DemoAccounts,
   DemoLoginRequest,
   LoginRequest,
   LoginResponse,
@@ -19,6 +19,8 @@ interface Session {
 
 /** sessionStorage: survives a reload, gone when the tab closes (06 §7). */
 export const SESSION_KEY = 'tenantrag.session';
+
+export const NO_DEMO: DemoAccounts = { accounts: [], missingKeys: [] };
 
 /** The signed-in user and their token. The tenant is inside the token, never chosen here (05 §1). */
 @Injectable({ providedIn: 'root' })
@@ -74,11 +76,14 @@ export class AuthService {
     this.start(response);
   }
 
-  /** The demo buttons for the login page: none when the demo is off or the Api cannot be reached. */
-  demoAccounts(): Observable<DemoAccount[]> {
+  /**
+   * The demo buttons for the login page, or the shared keys the demo still needs. Nothing when the
+   * demo is off or the Api cannot be reached.
+   */
+  demoAccounts(): Observable<DemoAccounts> {
     return this.http
-      .get<DemoAccount[]>('/api/v1/auth/demo-accounts')
-      .pipe(catchError(() => of<DemoAccount[]>([])));
+      .get<DemoAccounts>('/api/v1/auth/demo-accounts')
+      .pipe(catchError(() => of(NO_DEMO)));
   }
 
   /** Forgets the token and goes to the login page; returnUrl brings the user back after signing in. */
