@@ -42,6 +42,7 @@ public sealed record LlmResult<T>(T? Value, LlmUsage Usage)
     where T : class;
 
 /// <summary>What one call used and cost. Becomes one llm_calls row (07 §6).</summary>
+/// <param name="OwnKey">Paid with the tenant's own API key.</param>
 public sealed record LlmUsage(
     string Model,
     int InputTokens,
@@ -49,7 +50,8 @@ public sealed record LlmUsage(
     int CacheReadTokens,
     int CacheWriteTokens,
     decimal CostUsd,
-    int LatencyMs
+    int LatencyMs,
+    bool OwnKey = false
 );
 
 public sealed class LlmUnavailableException(string message, Exception inner)

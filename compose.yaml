@@ -9,6 +9,7 @@ x-dotnet-env: &dotnet-env
   S3__SecretKey: ${S3_SECRET_KEY}
   Parser__BaseUrl: http://parser:8000
   OpenAI__ApiKey: ${OPENAI_API_KEY:-}
+  TenantKeys__MasterKey: ${TENANT_KEYS_MASTER_KEY:-}
   OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
 
 services:

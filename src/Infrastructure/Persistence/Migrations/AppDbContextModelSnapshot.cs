@@ -652,6 +652,46 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     b.ToTable("tenants", (string)null);
                 });
 
+            modelBuilder.Entity("TenantRag.Domain.Tenants.TenantApiKey", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("EncryptedKey")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("encrypted_key");
+
+                    b.Property<string>("LastFour")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("character varying(4)")
+                        .HasColumnName("last_four");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("provider");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenant_api_keys");
+
+                    b.HasIndex("TenantId", "Provider")
+                        .IsUnique()
+                        .HasDatabaseName("ix_tenant_api_keys_tenant_id_provider");
+
+                    b.ToTable("tenant_api_keys", (string)null);
+                });
+
             modelBuilder.Entity("TenantRag.Domain.Usage.LlmCall", b =>
                 {
                     b.Property<Guid>("Id")
@@ -695,6 +735,10 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                     b.Property<int>("OutputTokens")
                         .HasColumnType("integer")
                         .HasColumnName("output_tokens");
+
+                    b.Property<bool>("OwnKey")
+                        .HasColumnType("boolean")
+                        .HasColumnName("own_key");
 
                     b.Property<string>("Purpose")
                         .IsRequired()
@@ -915,6 +959,16 @@ namespace TenantRag.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_golden_questions_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("TenantRag.Domain.Tenants.TenantApiKey", b =>
+                {
+                    b.HasOne("TenantRag.Domain.Tenants.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_tenant_api_keys_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("TenantRag.Domain.Usage.LlmCall", b =>

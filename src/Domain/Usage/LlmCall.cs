@@ -20,6 +20,9 @@ public sealed class LlmCall : Entity, ITenantOwned
     public int LatencyMs { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
+    /// <summary>Paid with the tenant's own API key, so it does not count towards the app's daily cap.</summary>
+    public bool OwnKey { get; private set; }
+
     private LlmCall() { } // used by EF Core
 
     /// <param name="messageId">The chat message this call answered; null for ingestion and evals.</param>
@@ -34,7 +37,8 @@ public sealed class LlmCall : Entity, ITenantOwned
         DateTimeOffset now,
         Guid? messageId = null,
         int cacheReadTokens = 0,
-        int cacheWriteTokens = 0
+        int cacheWriteTokens = 0,
+        bool ownKey = false
     )
     {
         if (tenantId == Guid.Empty)
@@ -60,6 +64,7 @@ public sealed class LlmCall : Entity, ITenantOwned
             CostUsd = costUsd,
             LatencyMs = latencyMs,
             CreatedAt = now,
+            OwnKey = ownKey,
         };
     }
 }

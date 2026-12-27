@@ -11,7 +11,7 @@ export interface AskRequest {
 
 export type AskStepName = 'rewriting' | 'searching' | 'reranking' | 'answering';
 export type AskErrorCode =
-  'invalid_request' | 'budget_exceeded' | 'demo_paused' | 'rate_limited' | 'internal';
+  'invalid_request' | 'budget_exceeded' | 'demo_paused' | 'rate_limited' | 'api_key' | 'internal';
 
 interface Envelope<T extends string, D> {
   type: T;

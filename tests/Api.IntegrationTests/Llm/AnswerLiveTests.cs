@@ -1,7 +1,9 @@
 using System.Text;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TenantRag.Api.IntegrationTests.Fakes;
 using TenantRag.Application.Answers;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Llm;
 using TenantRag.Infrastructure;
 
@@ -72,6 +74,7 @@ public sealed class AnswerLiveTests(ITestOutputHelper output)
             .AddLogging()
             .AddSingleton(TimeProvider.System)
             .AddQuestionPlanning(configuration)
+            .AddSingleton<IAiKeys>(new FixedAiKeys(configuration["Anthropic:ApiKey"]!))
             .BuildServiceProvider();
         var llm = services.GetRequiredService<ILlmClient>();
 

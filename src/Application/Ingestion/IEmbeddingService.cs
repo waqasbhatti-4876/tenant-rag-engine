@@ -14,4 +14,10 @@ public interface IEmbeddingService
 }
 
 /// <param name="Tokens">What the provider billed for this batch.</param>
-public sealed record EmbeddingBatch(IReadOnlyList<float[]> Vectors, int Tokens, decimal CostUsd);
+/// <param name="OwnKey">Paid with the tenant's own API key.</param>
+public sealed record EmbeddingBatch(
+    IReadOnlyList<float[]> Vectors,
+    int Tokens,
+    decimal CostUsd,
+    bool OwnKey = false
+);

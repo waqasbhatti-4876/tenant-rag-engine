@@ -4,8 +4,10 @@ using System.Text.Json;
 using Anthropic;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
+using TenantRag.Application.UnitTests.Keys;
 using TenantRag.Infrastructure.Llm;
 
 namespace TenantRag.Application.UnitTests.Llm;
@@ -84,7 +86,6 @@ public sealed class ClaudeClientTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Unauthorized)]
     [InlineData(HttpStatusCode.InternalServerError)]
     public async Task An_error_status_means_unavailable(HttpStatusCode status)
     {
@@ -98,14 +99,43 @@ public sealed class ClaudeClientTests
         );
     }
 
-    private static ClaudeClient Client(StubHandler handler) =>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Asks_with_the_tenants_key_and_says_who_pays(bool isOwn)
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, Response(Plan));
+
+        var result = await Client(handler, new FixedAiKeys("tenant-key", isOwn))
+            .CompleteJsonAsync<RouteAnswer>("s", "u", Ct);
+
+        Assert.Contains("tenant-key", handler.Request!.Headers.ToString());
+        Assert.DoesNotContain("shared-key", handler.Request.Headers.ToString());
+        Assert.Equal(isOwn, result.Usage.OwnKey);
+    }
+
+    [Fact]
+    public async Task A_refused_key_is_not_an_outage()
+    {
+        var handler = new StubHandler(
+            HttpStatusCode.Unauthorized,
+            """{"type":"error","error":{"type":"authentication_error","message":"no"}}"""
+        );
+
+        await Assert.ThrowsAsync<AiKeyException>(() =>
+            Client(handler).CompleteJsonAsync<RouteAnswer>("s", "u", Ct)
+        );
+    }
+
+    private static ClaudeClient Client(StubHandler handler, IAiKeys? keys = null) =>
         new(
             new AnthropicClient
             {
-                ApiKey = "test-key",
+                ApiKey = "shared-key",
                 HttpClient = new HttpClient(handler),
                 MaxRetries = 0,
             },
+            keys ?? new FixedAiKeys("test-key"),
             Options.Create(new AnthropicOptions { FastModel = "test-model" }),
             Options.Create(
                 new PricingOptions

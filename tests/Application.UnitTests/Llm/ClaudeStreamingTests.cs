@@ -4,7 +4,9 @@ using System.Text.Json;
 using Anthropic;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Llm;
+using TenantRag.Application.UnitTests.Keys;
 using TenantRag.Infrastructure.Llm;
 
 namespace TenantRag.Application.UnitTests.Llm;
@@ -29,6 +31,7 @@ public sealed class ClaudeStreamingTests
         Assert.Equal(300, finished.Usage.OutputTokens);
         // 2,000 × $2 + 300 × $10, per million
         Assert.Equal(0.007m, finished.Usage.CostUsd);
+        Assert.True(finished.Usage.OwnKey);
     }
 
     [Fact]
@@ -72,6 +75,17 @@ public sealed class ClaudeStreamingTests
         await Assert.ThrowsAsync<LlmUnavailableException>(() => Collect(Client(handler)));
     }
 
+    [Fact]
+    public async Task A_refused_key_is_not_an_outage()
+    {
+        var handler = new SseHandler(
+            """{"type":"error","error":{"type":"authentication_error","message":"no"}}""",
+            HttpStatusCode.Unauthorized
+        );
+
+        await Assert.ThrowsAsync<AiKeyException>(() => Collect(Client(handler)));
+    }
+
     private static async Task<List<LlmStreamItem>> Collect(ClaudeClient client)
     {
         var items = new List<LlmStreamItem>();
@@ -84,10 +98,11 @@ public sealed class ClaudeStreamingTests
         new(
             new AnthropicClient
             {
-                ApiKey = "test-key",
+                ApiKey = "shared-key",
                 HttpClient = new HttpClient(handler),
                 MaxRetries = 0,
             },
+            new FixedAiKeys("test-key", isOwn: true),
             Options.Create(
                 new AnthropicOptions { FastModel = "fast", AnswerModel = "answer-model" }
             ),

@@ -227,7 +227,8 @@ public sealed class EvalRuns(
                     now,
                     messageId: null,
                     call.Usage.CacheReadTokens,
-                    call.Usage.CacheWriteTokens
+                    call.Usage.CacheWriteTokens,
+                    call.Usage.OwnKey
                 )
             );
         }

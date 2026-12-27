@@ -20,6 +20,7 @@ public sealed class AppDbContext(
     public const string TenantFilter = "Tenant";
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<TenantApiKey> TenantApiKeys => Set<TenantApiKey>();
     public DbSet<User> Users => Set<User>();
     public DbSet<Document> Documents => Set<Document>();
     public DbSet<Chunk> Chunks => Set<Chunk>();

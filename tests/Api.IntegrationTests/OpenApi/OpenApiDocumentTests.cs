@@ -15,6 +15,7 @@ public sealed class OpenApiDocumentTests(ApiFactory api) : IClassFixture<ApiFact
     [InlineData("/api/v1/documents", "post", "202", "UploadResponse")]
     [InlineData("/api/v1/auth/demo-login", "post", "200", "LoginResponse")]
     [InlineData("/api/v1/admin/usage", "get", "200", "UsageReport")]
+    [InlineData("/api/v1/admin/api-keys", "get", "200", "ApiKeysStatus")]
     [InlineData("/api/v1/admin/evals/golden-questions", "put", "200", "GoldenImportResponse")]
     [InlineData("/api/v1/admin/evals/runs", "post", "202", "StartRunResponse")]
     public async Task Each_endpoint_names_its_response(

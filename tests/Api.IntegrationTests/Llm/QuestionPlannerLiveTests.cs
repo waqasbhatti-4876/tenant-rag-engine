@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TenantRag.Api.IntegrationTests.Fakes;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Questions;
 using TenantRag.Infrastructure;
 
@@ -69,6 +71,7 @@ public sealed class QuestionPlannerLiveTests(ITestOutputHelper output)
             .AddLogging()
             .AddSingleton(TimeProvider.System)
             .AddQuestionPlanning(configuration)
+            .AddSingleton<IAiKeys>(new FixedAiKeys(configuration["Anthropic:ApiKey"]!))
             .BuildServiceProvider();
 
         var (plan, usage) = await services

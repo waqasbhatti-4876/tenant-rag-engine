@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Tenancy;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Documents;
@@ -104,6 +105,7 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
         Assert.Equal(FakeEmbedder.ModelName, call.Model);
         Assert.Equal(_embedder.Texts.Count * 10, call.InputTokens);
         Assert.Equal(call.InputTokens * 0.00000002m, call.CostUsd);
+        Assert.True(call.OwnKey);
     }
 
     [Fact]
@@ -304,6 +306,20 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
     }
 
     [Fact]
+    public async Task Without_a_usable_key_the_document_fails_at_once_and_says_who_can_fix_it()
+    {
+        var document = await SeedDocumentAsync();
+        _embedder.Failure = AiKeyException.Missing(AiProvider.OpenAi);
+
+        await RunJobAsync(document.TenantId, document.Id, new FakeParser(TwoPages));
+
+        var (saved, _) = await LoadAsync(document);
+        Assert.Equal(DocumentStatus.Failed, saved.Status);
+        Assert.Equal(1, saved.Attempts);
+        Assert.Contains("Admin → Settings", saved.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_parser_outage_is_retried_and_fails_only_after_the_last_attempt()
     {
         var document = await SeedDocumentAsync();
@@ -420,18 +436,21 @@ public sealed class IngestDocumentJobTests(PostgresFixture db) : IClassFixture<P
 
         public List<string> Texts { get; } = [];
         public List<int> BatchSizes { get; } = [];
+        public Exception? Failure { get; set; }
 
         public Task<EmbeddingBatch> EmbedAsync(
             IReadOnlyList<string> texts,
             CancellationToken cancellationToken
         )
         {
+            if (Failure is not null)
+                throw Failure;
             Texts.AddRange(texts);
             BatchSizes.Add(texts.Count);
             var tokens = texts.Count * 10;
             var vectors = texts.Select(_ => Enumerable.Repeat(0.1f, Dimensions).ToArray()).ToList();
             return Task.FromResult(
-                new EmbeddingBatch(vectors, tokens, tokens * 0.02m / 1_000_000m)
+                new EmbeddingBatch(vectors, tokens, tokens * 0.02m / 1_000_000m, OwnKey: true)
             );
         }
     }

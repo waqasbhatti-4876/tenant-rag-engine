@@ -4,10 +4,12 @@ using TenantRag.Application.Answers;
 using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
 using TenantRag.Application.Ingestion;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
 using TenantRag.Application.Retrieval;
 using TenantRag.Domain.Chunks;
+using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Usage;
 
 namespace TenantRag.Application.UnitTests.Questions;
@@ -313,6 +315,20 @@ public sealed class AskQuestionHandlerTests
     }
 
     [Fact]
+    public async Task Without_a_usable_key_the_user_reads_who_can_fix_it()
+    {
+        _llm.PlanFailure = AiKeyException.Missing(AiProvider.Anthropic);
+
+        var events = await AskAsync("What was revenue?");
+
+        var error = Assert.IsType<AskError>(events[^1]);
+        Assert.Equal(AskError.ApiKey, error.Code);
+        Assert.Contains("Admin → Settings", error.Message, StringComparison.Ordinal);
+        Assert.Empty(_embeddings.Texts); // stopped at the first call: nothing was paid
+        Assert.Empty(_chats.Saved);
+    }
+
+    [Fact]
     public async Task An_unexpected_failure_does_not_show_its_details()
     {
         _search.Failure = new InvalidOperationException("connection string Password=secret");
@@ -426,6 +442,7 @@ public sealed class AskQuestionHandlerTests
             new() { Route = QuestionRoute.Lookup, StandaloneQuery = "What was revenue?" };
 
         public string[] Answer { get; set; } = ["Revenue was $5.2m [1]."];
+        public Exception? PlanFailure { get; set; }
         public Exception? AnswerFailure { get; set; }
         public bool HangAfterAnswer { get; set; }
 
@@ -441,6 +458,8 @@ public sealed class AskQuestionHandlerTests
             where T : class, new()
         {
             PlanUserMessage = userMessage;
+            if (PlanFailure is not null)
+                throw PlanFailure;
             return Task.FromResult(new LlmResult<T>((T)(object)Plan, Cost(0.001m)));
         }
 

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Ingestion;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Tenancy;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Documents;
@@ -84,6 +85,13 @@ public sealed class IngestDocumentJob(
                 documentId,
                 ex.Message
             );
+            await FailAsync(documentId, ex.Message);
+        }
+        catch (AiKeyException ex)
+        {
+            // Another attempt would fail the same way: an admin changes the key, then clicks Retry.
+            activity?.SetStatus(ActivityStatusCode.Error, "No usable API key");
+            logger.LogWarning(ex, "Document {DocumentId} has no usable API key", documentId);
             await FailAsync(documentId, ex.Message);
         }
         catch (Exception ex)
@@ -204,7 +212,8 @@ public sealed class IngestDocumentJob(
                     outputTokens: 0,
                     result.CostUsd,
                     (int)latency.TotalMilliseconds,
-                    timeProvider.GetUtcNow()
+                    timeProvider.GetUtcNow(),
+                    ownKey: result.OwnKey
                 )
             );
             await db.SaveChangesAsync(cancellationToken);

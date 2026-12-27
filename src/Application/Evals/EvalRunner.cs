@@ -243,6 +243,7 @@ public sealed class EvalRunner(
         {
             AskError.BudgetExceeded => "The monthly AI budget is used up.",
             AskError.DemoPaused => "The demo's daily AI spending cap is reached.",
+            AskError.ApiKey => error.Message,
             _ => null,
         };
         return new Asked(outcome, calls, stopReason);

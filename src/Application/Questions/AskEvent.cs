@@ -49,4 +49,7 @@ public sealed record AskError(string Code, string Message) : AskEvent
 
     /// <summary>The demo's daily spending cap over all tenants is reached (07 §7): back tomorrow.</summary>
     public const string DemoPaused = "demo_paused";
+
+    /// <summary>No API key, or the provider refuses it: an admin has to change it (BYOK).</summary>
+    public const string ApiKey = "api_key";
 }

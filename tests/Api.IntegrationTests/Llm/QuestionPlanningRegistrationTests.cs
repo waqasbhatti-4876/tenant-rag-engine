@@ -11,20 +11,20 @@ public sealed class QuestionPlanningRegistrationTests(ApiFactory factory)
     : IClassFixture<ApiFactory>
 {
     [Fact]
-    public void The_api_can_create_the_planner() =>
-        Assert.NotNull(factory.Services.GetRequiredService<QuestionPlanner>());
+    public void The_api_can_create_the_planner()
+    {
+        using var scope = factory.Services.CreateScope();
+        Assert.NotNull(scope.ServiceProvider.GetRequiredService<QuestionPlanner>());
+    }
 
-    [Theory]
-    [InlineData("", "claude-haiku-5-5", "ApiKey")]
-    [InlineData("key", "a-model-without-a-price", "price")]
-    public void A_missing_key_or_price_stops_the_start(string key, string model, string expected)
+    [Fact]
+    public void A_missing_price_stops_the_start()
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(
                 new Dictionary<string, string?>
                 {
-                    ["Anthropic:ApiKey"] = key,
-                    ["Anthropic:FastModel"] = model,
+                    ["Anthropic:FastModel"] = "a-model-without-a-price",
                     ["Pricing:Models:claude-haiku-5-5:Input"] = "0.10",
                 }
             )
@@ -37,6 +37,6 @@ public sealed class QuestionPlanningRegistrationTests(ApiFactory factory)
             services.GetRequiredService<IOptions<AnthropicOptions>>().Value
         );
 
-        Assert.Contains(expected, error.Message);
+        Assert.Contains("price", error.Message);
     }
 }

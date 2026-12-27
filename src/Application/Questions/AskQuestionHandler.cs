@@ -7,6 +7,7 @@ using TenantRag.Application.Answers;
 using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
 using TenantRag.Application.Ingestion;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Llm;
 using TenantRag.Application.Retrieval;
 using TenantRag.Domain.Usage;
@@ -115,6 +116,11 @@ public sealed class AskQuestionHandler(
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // Stop: nobody is listening any more.
+        }
+        catch (AiKeyException ex)
+        {
+            logger.LogWarning(ex, "No usable API key, the answer stopped");
+            events.TryWrite(new AskError(AskError.ApiKey, ex.Message));
         }
         catch (LlmUnavailableException ex)
         {
@@ -386,7 +392,8 @@ public sealed class AskQuestionHandler(
                     0,
                     0,
                     vectors.CostUsd,
-                    (int)timeProvider.GetElapsedTime(started).TotalMilliseconds
+                    (int)timeProvider.GetElapsedTime(started).TotalMilliseconds,
+                    vectors.OwnKey
                 )
             )
         );

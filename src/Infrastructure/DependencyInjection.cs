@@ -14,6 +14,7 @@ using TenantRag.Application.Chat;
 using TenantRag.Application.Documents;
 using TenantRag.Application.Evals;
 using TenantRag.Application.Ingestion;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
 using TenantRag.Application.Retrieval;
@@ -27,6 +28,7 @@ using TenantRag.Infrastructure.Documents;
 using TenantRag.Infrastructure.Evals;
 using TenantRag.Infrastructure.FinOps;
 using TenantRag.Infrastructure.Ingestion;
+using TenantRag.Infrastructure.Keys;
 using TenantRag.Infrastructure.Llm;
 using TenantRag.Infrastructure.Persistence;
 using TenantRag.Infrastructure.Persistence.Interceptors;
@@ -233,20 +235,25 @@ public static class DependencyInjection
         return services;
     }
 
-    /// <summary>OpenAI's key and model, and the HttpClient for the embedding API. The caller adds the retries.</summary>
+    /// <summary>
+    /// The tenant's API keys (Api and Worker both need them), OpenAI's settings, and the HttpClient for
+    /// the embedding API. The caller adds the retries.
+    /// </summary>
     private static IHttpClientBuilder AddOpenAiEmbeddings(
         this IServiceCollection services,
         IConfiguration configuration
     )
     {
         services
-            .AddOptions<OpenAiOptions>()
-            .Bind(configuration.GetSection(OpenAiOptions.SectionName))
-            .Validate(
-                o => !string.IsNullOrWhiteSpace(o.ApiKey),
-                "OpenAI:ApiKey is required: user-secrets, or OPENAI_API_KEY in .env for Docker."
-            )
+            .AddOptions<TenantKeysOptions>()
+            .Bind(configuration.GetSection(TenantKeysOptions.SectionName))
+            .Validate(o => o.IsValid(), "TenantKeys:MasterKey must be 32 bytes in Base64.")
             .ValidateOnStart();
+
+        services.AddSingleton<KeyCipher>();
+        services.AddScoped<IAiKeys, AiKeys>();
+
+        services.Configure<OpenAiOptions>(configuration.GetSection(OpenAiOptions.SectionName));
 
         return services.AddHttpClient<IEmbeddingService, OpenAiEmbeddingService>(
             (sp, http) =>
@@ -295,8 +302,9 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// Api only: Claude (Haiku plans, Sonnet answers) and the question planner. Fails at startup without a key,
-    /// or when a configured model has no price (its cost would be unknown, 07 §6).
+    /// Api only: Claude (Haiku plans, Sonnet answers) and the question planner. Fails at startup when a
+    /// configured model has no price (its cost would be unknown, 07 §6). A missing key is no reason to
+    /// fail: a tenant may bring its own.
     /// </summary>
     public static IServiceCollection AddQuestionPlanning(
         this IServiceCollection services,
@@ -307,10 +315,6 @@ public static class DependencyInjection
         services
             .AddOptions<AnthropicOptions>()
             .Bind(configuration.GetSection(AnthropicOptions.SectionName))
-            .Validate(
-                o => !string.IsNullOrWhiteSpace(o.ApiKey),
-                "Anthropic:ApiKey is required: user-secrets, or ANTHROPIC_API_KEY in .env for Docker."
-            )
             .Validate<IOptions<PricingOptions>>(
                 (o, prices) => prices.Value.Models.ContainsKey(o.FastModel),
                 "Anthropic:FastModel needs a price in Pricing:Models."
@@ -326,8 +330,15 @@ public static class DependencyInjection
             ApiKey = sp.GetRequiredService<IOptions<AnthropicOptions>>().Value.ApiKey,
             MaxRetries = 1, // a user is waiting; planner's own deadline is 5 s
         });
-        services.AddSingleton<ILlmClient, ClaudeClient>();
-        services.AddSingleton<QuestionPlanner>();
+        services.AddScoped<ILlmClient, ClaudeClient>(); // scoped: the key depends on the tenant
+        services.AddScoped<QuestionPlanner>();
+
+        // Saving and testing the tenant's own keys (BYOK).
+        services.AddHttpClient<IAiKeyChecker, AiKeyChecker>(
+            (sp, http) =>
+                http.BaseAddress = sp.GetRequiredService<IOptions<OpenAiOptions>>().Value.BaseUrl
+        );
+        services.AddScoped<ITenantApiKeys, TenantApiKeys>();
 
         // The demo kill switch (07 §7); off unless Demo:DailySpendCapUsd is set.
         services

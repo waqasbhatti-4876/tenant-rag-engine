@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
 using TenantRag.Api.RateLimiting;
 using TenantRag.Application.Auth;
+using TenantRag.Application.Keys;
 
 namespace TenantRag.Api.Auth;
 
@@ -23,7 +24,7 @@ public static class AuthEndpoints
         group.MapGet("/me", MeAsync);
 
         // The demo buttons: always mapped, so the OpenAPI document and the Angular types have them;
-        // with the demo off, the list is empty and every demo login gets 404.
+        // with the demo off or a shared API key missing, the list is empty and every demo login gets 404.
         group.MapGet("/demo-accounts", GetDemoAccounts).AllowAnonymous();
         group
             .MapPost("/demo-login", DemoLoginAsync)
@@ -78,10 +79,13 @@ public static class AuthEndpoints
         return TypedResults.Ok(new LoginResponse(token, expiresIn, UserResponse.From(user)));
     }
 
-    private static Ok<DemoAccountResponse[]> GetDemoAccounts(IOptions<DemoOptions> options)
+    private static Ok<DemoAccountResponse[]> GetDemoAccounts(
+        IOptions<DemoOptions> options,
+        IAiKeys keys
+    )
     {
         var demo = options.Value;
-        DemoAccountResponse[] accounts = demo.Enabled
+        DemoAccountResponse[] accounts = IsDemoOn(demo, keys)
             ? [.. demo.Accounts.Select(a => new DemoAccountResponse(a.TenantSlug, a.Label))]
             : [];
         return TypedResults.Ok(accounts);
@@ -91,6 +95,7 @@ public static class AuthEndpoints
         DemoLoginRequest request,
         HttpContext httpContext,
         IOptions<DemoOptions> options,
+        IAiKeys keys,
         RateLimits rateLimits,
         IAuthService authService,
         TokenIssuer tokenIssuer,
@@ -98,7 +103,7 @@ public static class AuthEndpoints
     )
     {
         var demo = options.Value;
-        if (!demo.Enabled)
+        if (!IsDemoOn(demo, keys))
         {
             return DemoUnavailable();
         }
@@ -154,6 +159,10 @@ public static class AuthEndpoints
             extensions: new Dictionary<string, object?> { ["code"] = "rate_limited" }
         );
     }
+
+    /// <summary>The demo tenants ask with the shared keys, so without both there is nothing to show.</summary>
+    private static bool IsDemoOn(DemoOptions demo, IAiKeys keys) =>
+        demo.Enabled && keys.MissingSharedKeys.Count == 0;
 
     private static ProblemHttpResult DemoUnavailable() =>
         TypedResults.Problem(

@@ -5,10 +5,12 @@ using TenantRag.Application.Budgets;
 using TenantRag.Application.Chat;
 using TenantRag.Application.Evals;
 using TenantRag.Application.Ingestion;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Llm;
 using TenantRag.Application.Questions;
 using TenantRag.Application.Retrieval;
 using TenantRag.Domain.Evals;
+using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Usage;
 
 namespace TenantRag.Application.UnitTests.Evals;
@@ -188,6 +190,18 @@ public sealed class EvalRunnerTests
     }
 
     [Fact]
+    public async Task A_missing_key_stops_the_run_and_says_so()
+    {
+        _runs.Start = new EvalRunStart(EvalReranker.CrossEncoder, [Occupancy, Prologis]);
+        _llm.KeyFailure = AiKeyException.Missing(AiProvider.Anthropic);
+
+        await RunAsync();
+
+        Assert.Empty(_runs.Results);
+        Assert.Contains("no Claude API key", _runs.Failed?.Error, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_run_that_is_not_queued_asks_nothing()
     {
         _runs.Start = null;
@@ -353,6 +367,7 @@ public sealed class EvalRunnerTests
         public List<string> Asked { get; } = [];
         public List<string> Judged { get; } = [];
         public bool JudgeDown { get; set; }
+        public AiKeyException? KeyFailure { get; set; }
 
         public Task<LlmResult<T>> CompleteJsonAsync<T>(
             string systemPrompt,
@@ -375,6 +390,8 @@ public sealed class EvalRunnerTests
                 };
                 return Task.FromResult(new LlmResult<T>((T)(object)verdict, Cost(0.001m)));
             }
+            if (KeyFailure is not null)
+                throw KeyFailure;
 
             Asked.Add(userMessage);
             var plan = new RouteAnswer { Route = QuestionRoute.Lookup, StandaloneQuery = "" };

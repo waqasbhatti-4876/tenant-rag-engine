@@ -122,7 +122,8 @@ public sealed class ChatStore(
                     now,
                     messageId,
                     call.Usage.CacheReadTokens,
-                    call.Usage.CacheWriteTokens
+                    call.Usage.CacheWriteTokens,
+                    call.Usage.OwnKey
                 )
             );
         }

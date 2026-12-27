@@ -2,6 +2,8 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
+using TenantRag.Application.Keys;
+using TenantRag.Application.UnitTests.Keys;
 using TenantRag.Infrastructure.Ingestion;
 
 namespace TenantRag.Application.UnitTests.Ingestion;
@@ -31,6 +33,7 @@ public sealed class OpenAiEmbeddingServiceTests
         Assert.Equal(0.1f, result.Vectors[0][0]);
         Assert.Equal(0.2f, result.Vectors[1][0]);
         Assert.Equal(1536, result.Vectors[0].Length);
+        Assert.True(result.OwnKey);
     }
 
     [Fact]
@@ -62,16 +65,27 @@ public sealed class OpenAiEmbeddingServiceTests
     public async Task An_error_response_throws()
     {
         var service = CreateService(
-            new StubHandler(HttpStatusCode.Unauthorized, """{ "error": {} }""")
+            new StubHandler(HttpStatusCode.InternalServerError, """{ "error": {} }""")
         );
 
         await Assert.ThrowsAsync<HttpRequestException>(() => service.EmbedAsync(["a"], Ct));
     }
 
+    [Fact]
+    public async Task A_refused_key_is_not_an_outage()
+    {
+        var service = CreateService(
+            new StubHandler(HttpStatusCode.Unauthorized, """{ "error": {} }""")
+        );
+
+        await Assert.ThrowsAsync<AiKeyException>(() => service.EmbedAsync(["a"], Ct));
+    }
+
     private OpenAiEmbeddingService CreateService(StubHandler handler) =>
         new(
             new HttpClient(handler) { BaseAddress = new Uri("https://api.openai.test/v1/") },
-            Options.Create(new OpenAiOptions { ApiKey = "test-key" })
+            new FixedAiKeys("test-key", isOwn: true),
+            Options.Create(new OpenAiOptions { ApiKey = "shared-key" })
         );
 
     /// <summary>The shape of OpenAI's /v1/embeddings response, with 1536-number vectors.</summary>

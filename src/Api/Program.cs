@@ -16,6 +16,7 @@ using TenantRag.Api.RateLimiting;
 using TenantRag.Api.Realtime;
 using TenantRag.Api.Security;
 using TenantRag.Application.Documents;
+using TenantRag.Application.Keys;
 using TenantRag.Infrastructure;
 using TenantRag.Infrastructure.Observability;
 using TenantRag.Infrastructure.Persistence;
@@ -147,6 +148,19 @@ builder
 
 var app = builder.Build();
 
+// The app runs without shared API keys (tenants may bring their own), but the reason nothing answers
+// must be easy to find.
+using (var scope = app.Services.CreateScope())
+{
+    foreach (var provider in scope.ServiceProvider.GetRequiredService<IAiKeys>().MissingSharedKeys)
+    {
+        app.Logger.LogWarning(
+            "No shared {Provider} API key: only tenants with their own can use it, and the demo buttons are hidden. Set it in user-secrets, or in .env for Docker",
+            provider
+        );
+    }
+}
+
 // ---- Pipeline ----
 app.UseSecurityHeaders(); // first, so every response has them, errors too
 app.UseForwardedHeaders(); // the client's address, before the rate limits read it
@@ -178,6 +192,7 @@ api.MapDocumentEndpoints();
 api.MapChatEndpoints();
 api.MapAdminEndpoints();
 api.MapEvalEndpoints();
+api.MapApiKeyEndpoints();
 app.MapHub<ChatHub>(ChatHub.Path);
 
 app.Run();

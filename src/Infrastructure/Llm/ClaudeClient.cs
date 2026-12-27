@@ -6,13 +6,19 @@ using Anthropic.Helpers;
 using Anthropic.Models.Messages;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TenantRag.Application.Keys;
 using TenantRag.Application.Llm;
+using TenantRag.Domain.Tenants;
 
 namespace TenantRag.Infrastructure.Llm;
 
-/// <summary>Claude, through the official Anthropic SDK (retries 429 and 5xx itself).</summary>
+/// <summary>
+/// Claude, through the official Anthropic SDK (retries 429 and 5xx itself), with the tenant's own API
+/// key when it has one.
+/// </summary>
 public sealed class ClaudeClient(
     AnthropicClient client,
+    IAiKeys keys,
     IOptions<AnthropicOptions> options,
     IOptions<PricingOptions> pricing,
     TimeProvider timeProvider,
@@ -47,18 +53,23 @@ public sealed class ClaudeClient(
             // No Temperature: Claude 5.5 models reject it (400). The schema keeps the output strict.
         };
 
+        var key = await keys.GetAsync(AiProvider.Anthropic, cancellationToken);
         var started = timeProvider.GetTimestamp();
         Message response;
         try
         {
-            response = await client.Messages.Create(request, cancellationToken);
+            response = await client.WithKey(key.Value).Messages.Create(request, cancellationToken);
+        }
+        catch (AnthropicUnauthorizedException ex)
+        {
+            throw AiKeyException.Rejected(AiProvider.Anthropic, key.IsOwn, ex);
         }
         catch (Exception ex) when (ex is AnthropicException or HttpRequestException)
         {
             throw new LlmUnavailableException($"Claude ({model}) did not answer.", ex);
         }
 
-        var usage = ToUsage(model, response.Usage, timeProvider.GetElapsedTime(started));
+        var usage = ToUsage(model, response.Usage, timeProvider.GetElapsedTime(started), key.IsOwn);
         return new LlmResult<T>(Read<T>(response), usage);
     }
 
@@ -83,15 +94,17 @@ public sealed class ClaudeClient(
             OutputConfig = new OutputConfig { Effort = Effort.Low },
         };
 
+        var key = await keys.GetAsync(AiProvider.Anthropic, cancellationToken);
         var started = timeProvider.GetTimestamp();
         TimeSpan? firstText = null;
         var aggregator = new MessageContentAggregator();
         await using var stream = client
+            .WithKey(key.Value)
             .Messages.CreateStreaming(request, cancellationToken)
             .CollectAsync(aggregator)
             .GetAsyncEnumerator(cancellationToken);
 
-        while (await NextAsync(stream, model))
+        while (await NextAsync(stream, model, key))
         {
             if (
                 stream.Current.TryPickContentBlockDelta(out var delta)
@@ -110,7 +123,7 @@ public sealed class ClaudeClient(
 
         var elapsed = timeProvider.GetElapsedTime(started);
         yield return new LlmFinished(
-            ToUsage(model, message.Usage, elapsed),
+            ToUsage(model, message.Usage, elapsed, key.IsOwn),
             complete,
             (int)(firstText ?? elapsed).TotalMilliseconds
         );
@@ -119,12 +132,17 @@ public sealed class ClaudeClient(
     /// <summary>"yield return" cannot sit inside try/catch, so errors are translated here.</summary>
     private static async Task<bool> NextAsync(
         IAsyncEnumerator<RawMessageStreamEvent> stream,
-        string model
+        string model,
+        AiKey key
     )
     {
         try
         {
             return await stream.MoveNextAsync();
+        }
+        catch (AnthropicUnauthorizedException ex)
+        {
+            throw AiKeyException.Rejected(AiProvider.Anthropic, key.IsOwn, ex);
         }
         catch (Exception ex) when (ex is AnthropicException or HttpRequestException)
         {
@@ -158,7 +176,7 @@ public sealed class ClaudeClient(
         }
     }
 
-    private LlmUsage ToUsage(string model, Usage usage, TimeSpan latency)
+    private LlmUsage ToUsage(string model, Usage usage, TimeSpan latency, bool ownKey)
     {
         var cacheWrite = usage.CacheCreationInputTokens ?? 0;
         var cacheRead = usage.CacheReadInputTokens ?? 0;
@@ -171,7 +189,8 @@ public sealed class ClaudeClient(
             (int)cacheRead,
             (int)(cacheWrite),
             price.Cost(usage.InputTokens, usage.OutputTokens, cacheWrite, cacheRead),
-            (int)latency.TotalMilliseconds
+            (int)latency.TotalMilliseconds,
+            ownKey
         );
     }
 }
