@@ -10,10 +10,15 @@ import { Button } from '../shared/ui';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header class="border-b border-line bg-surface">
-      <div class="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4">
-        <span class="font-semibold text-ink">{{ auth.user()?.tenant?.name }}</span>
+      <!-- On a phone the links get their own row, below the tenant and Sign out. -->
+      <div
+        class="mx-auto flex min-h-14 max-w-7xl flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2 md:flex-nowrap"
+      >
+        <span class="min-w-0 flex-1 truncate font-semibold text-ink md:flex-none">{{
+          auth.user()?.tenant?.name
+        }}</span>
 
-        <nav class="flex gap-1" aria-label="Main">
+        <nav class="order-last flex w-full gap-1 md:order-none md:w-auto" aria-label="Main">
           @for (link of links(); track link.path) {
             <a
               [routerLink]="link.path"

@@ -92,6 +92,41 @@ services:
       postgres:
         condition: service_healthy
 
+    # Adds the demo companies and users, then exits. Safe every time: rows that exist are left alone.
+  # It runs as the migrator, who owns the tables, so Row-Level Security does not stop it.
+  seed:
+    image: pgvector/pgvector:pg18
+    profiles: ["app"]
+    environment:
+      PGPASSWORD: ${MIGRATOR_PASSWORD}
+    volumes:
+      - ./deploy/postgres/seed:/seed:ro
+    entrypoint: ["psql", "-h", "postgres", "-U", "migrator", "-d", "tenantrag"]
+    command: ["-v", "ON_ERROR_STOP=1", "-q", "-f", "/seed/dev-seed.sql"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Creates the bucket for the PDFs, then exits. Safe every time: a bucket that exists keeps its files
+  # (S3 answers 200 or 409 then).
+  bucket:
+    image: rustfs/rustfs:1.0.7 # the same as s3; it has curl, which can sign S3 requests
+    profiles: ["app"]
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+    entrypoint: ["sh", "-c"]
+    command:
+      # $$ is how compose writes one $, so the shell in the container reads the variables
+      - |
+        status=$$(curl -s -o /dev/null -w '%{http_code}' -X PUT --aws-sigv4 aws:amz:us-east-1:s3 \
+          --user "$$S3_ACCESS_KEY:$$S3_SECRET_KEY" http://s3:9000/tenant-rag-documents)
+        echo "Create bucket: HTTP $$status"
+        [ "$$status" = 200 ] || [ "$$status" = 409 ]
+    depends_on:
+      s3:
+        condition: service_healthy
+
   api:
     build:
       context: .
@@ -108,10 +143,10 @@ services:
     # No ports: the Api is reached only through Caddy
     networks: [default, edge]
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
-      s3:
-        condition: service_healthy
+      bucket:
+        condition: service_completed_successfully
       parser:
         condition: service_started
     healthcheck:
@@ -137,10 +172,10 @@ services:
     environment:
       <<: *dotnet-env
     depends_on:
-      migrate:
+      seed:
         condition: service_completed_successfully
-      s3:
-        condition: service_healthy
+      bucket:
+        condition: service_completed_successfully
       parser:
         condition: service_started
     restart: unless-stopped

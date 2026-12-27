@@ -96,10 +96,22 @@ cd tenant-rag-engine
 cp .env.example .env
 ```
 
-Fill in the empty values in `.env`. Use only letters and numbers in the database passwords. For
-`JWT_SIGNING_KEY`, use a random value of at least 32 characters, for example from `openssl rand -base64 48`.
-For `TENANT_KEYS_MASTER_KEY`, use the output of `openssl rand -base64 32`. It encrypts the API keys that companies
-save themselves. If you leave it empty, they cannot save any.
+Fill in the empty values in `.env`. Use only letters and numbers in the passwords.
+
+`JWT_SIGNING_KEY` and `TENANT_KEYS_MASTER_KEY` need a random value each. Run this once for each of them:
+
+```bash
+# Bash
+openssl rand -base64 32
+```
+
+```powershell
+# PowerShell
+$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); [Convert]::ToBase64String($b)
+```
+
+`TENANT_KEYS_MASTER_KEY` encrypts the API keys that companies save themselves. If you leave it empty, they cannot
+save any.
 
 **2. Start everything**
 
@@ -107,24 +119,9 @@ save themselves. If you leave it empty, they cannot save any.
 docker compose --profile infra --profile app up -d --build
 ```
 
-**3. Create the storage bucket (first time only)**
+This also creates the database, the storage bucket, and two demo companies with their users.
 
-Open the storage console at <http://localhost:9001/rustfs/console/>, sign in with `S3_ACCESS_KEY` and `S3_SECRET_KEY` from
-`.env`, and create a bucket named `tenant-rag-documents`.
-
-**4. Add the demo companies and users (first time only)**
-
-```bash
-# Bash
-docker compose exec -T postgres psql -U postgres -d tenantrag < deploy/postgres/seed/dev-seed.sql
-```
-
-```powershell
-# PowerShell
-Get-Content deploy/postgres/seed/dev-seed.sql | docker compose exec -T postgres psql -U postgres -d tenantrag
-```
-
-**5. Try it**
+**3. Try it**
 
 Open <http://localhost>, choose a demo company, upload a PDF (up to 50 MB) and ask about it once its status is
 **Ready**. Traces are at <http://localhost:18888>.

@@ -99,7 +99,7 @@ export function formatSize(bytes: number): string {
       <ui-alert tone="error" class="mb-4">{{ store.error() }}</ui-alert>
     }
 
-    <ui-card class="overflow-x-auto p-0!">
+    <ui-card class="relative overflow-x-auto p-0!">
       @if (store.documents().length === 0) {
         <p class="p-6 text-ink-muted">
           {{ store.loading() ? 'Loading…' : 'No documents yet. Upload a PDF to get started.' }}
@@ -108,7 +108,7 @@ export function formatSize(bytes: number): string {
         <table class="w-full text-left text-sm">
           <thead class="border-b border-line text-ink-muted">
             <tr>
-              <th scope="col" class="px-4 py-3 font-medium">Name</th>
+              <th scope="col" class="min-w-56 px-4 py-3 font-medium">Name</th>
               <th scope="col" class="px-4 py-3 font-medium">Status</th>
               <th scope="col" class="px-4 py-3 font-medium">Pages</th>
               <th scope="col" class="px-4 py-3 font-medium">Size</th>
