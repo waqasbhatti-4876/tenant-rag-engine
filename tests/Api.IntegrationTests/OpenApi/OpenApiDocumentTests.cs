@@ -13,6 +13,7 @@ public sealed class OpenApiDocumentTests(ApiFactory api) : IClassFixture<ApiFact
     [InlineData("/api/v1/auth/me", "get", "200", "UserResponse")]
     [InlineData("/api/v1/documents", "get", "200", "DocumentPage")]
     [InlineData("/api/v1/documents", "post", "202", "UploadResponse")]
+    [InlineData("/api/v1/auth/demo-accounts", "get", "200", "DemoAccountsResponse")]
     [InlineData("/api/v1/auth/demo-login", "post", "200", "LoginResponse")]
     [InlineData("/api/v1/admin/usage", "get", "200", "UsageReport")]
     [InlineData("/api/v1/admin/api-keys", "get", "200", "ApiKeysStatus")]

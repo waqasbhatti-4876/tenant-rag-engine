@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using TenantRag.Api.RateLimiting;
 using TenantRag.Application.Auth;
 using TenantRag.Application.Keys;
+using TenantRag.Domain.Tenants;
 
 namespace TenantRag.Api.Auth;
 
@@ -79,7 +80,7 @@ public static class AuthEndpoints
         return TypedResults.Ok(new LoginResponse(token, expiresIn, UserResponse.From(user)));
     }
 
-    private static Ok<DemoAccountResponse[]> GetDemoAccounts(
+    private static Ok<DemoAccountsResponse> GetDemoAccounts(
         IOptions<DemoOptions> options,
         IAiKeys keys
     )
@@ -88,7 +89,9 @@ public static class AuthEndpoints
         DemoAccountResponse[] accounts = IsDemoOn(demo, keys)
             ? [.. demo.Accounts.Select(a => new DemoAccountResponse(a.TenantSlug, a.Label))]
             : [];
-        return TypedResults.Ok(accounts);
+        // Only with the demo on: elsewhere it is nobody's business which keys the app has.
+        IReadOnlyList<AiProvider> missingKeys = demo.Enabled ? keys.MissingSharedKeys : [];
+        return TypedResults.Ok(new DemoAccountsResponse(accounts, missingKeys));
     }
 
     private static async Task<Results<Ok<LoginResponse>, ProblemHttpResult>> DemoLoginAsync(
@@ -177,6 +180,13 @@ public sealed record LoginRequest(string Email, string Password);
 public sealed record DemoLoginRequest(string TenantSlug);
 
 public sealed record DemoAccountResponse(string TenantSlug, string Label);
+
+/// <param name="Accounts">One button each. Empty when the demo is off or a shared key is missing.</param>
+/// <param name="MissingKeys">The shared keys the demo still needs, for whoever runs the app.</param>
+public sealed record DemoAccountsResponse(
+    IReadOnlyList<DemoAccountResponse> Accounts,
+    IReadOnlyList<AiProvider> MissingKeys
+);
 
 public sealed record LoginResponse(string AccessToken, int ExpiresIn, UserResponse User);
 

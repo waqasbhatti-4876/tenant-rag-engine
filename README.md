@@ -98,6 +98,8 @@ cp .env.example .env
 
 Fill in the empty values in `.env`. Use only letters and numbers in the database passwords. For
 `JWT_SIGNING_KEY`, use a random value of at least 32 characters, for example from `openssl rand -base64 48`.
+For `TENANT_KEYS_MASTER_KEY`, use the output of `openssl rand -base64 32`. It encrypts the API keys that companies
+save themselves. If you leave it empty, they cannot save any.
 
 **2. Start everything**
 
@@ -126,6 +128,9 @@ Get-Content deploy/postgres/seed/dev-seed.sql | docker compose exec -T postgres 
 
 Open <http://localhost>, choose a demo company, upload a PDF (up to 50 MB) and ask about it once its status is
 **Ready**. Traces are at <http://localhost:18888>.
+
+A company can also use its own API keys: an admin saves them under **Admin → Settings**. Its questions and
+uploads are then billed to its own accounts. Do not save a real key in a demo company that other people can open.
 
 The demo users share a public password, so do not put this setup on the internet.
 

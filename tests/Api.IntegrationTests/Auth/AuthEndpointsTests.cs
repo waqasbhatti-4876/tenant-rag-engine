@@ -123,7 +123,7 @@ public sealed class AuthEndpointsTests(ApiFactory api) : IClassFixture<ApiFactor
             )
         );
 
-        var accounts = await _client.GetFromJsonAsync<DemoAccountResponse[]>(
+        var demo = await _client.GetFromJsonAsync<DemoAccountsResponse>(
             "/api/v1/auth/demo-accounts",
             Ct
         );
@@ -133,7 +133,8 @@ public sealed class AuthEndpointsTests(ApiFactory api) : IClassFixture<ApiFactor
             Ct
         );
 
-        Assert.Empty(accounts!);
+        Assert.Empty(demo!.Accounts);
+        Assert.Empty(demo.MissingKeys);
         Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);
     }
 

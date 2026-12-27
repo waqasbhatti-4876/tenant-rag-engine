@@ -21,14 +21,15 @@ public sealed class DemoLoginTests(DemoApiFactory api) : IClassFixture<DemoApiFa
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var json = await response.Content.ReadAsStringAsync(Ct);
         Assert.DoesNotContain("@", json);
-        var accounts = await response.Content.ReadFromJsonAsync<DemoAccountResponse[]>(Ct);
+        var demo = await response.Content.ReadFromJsonAsync<DemoAccountsResponse>(Ct);
         Assert.Equal(
             [
                 new DemoAccountResponse("demo-a", "Tenant A (Testing)"),
                 new DemoAccountResponse("demo-b", "Tenant B (Testing)"),
             ],
-            accounts!
+            demo!.Accounts
         );
+        Assert.Empty(demo.MissingKeys);
     }
 
     [Fact]
