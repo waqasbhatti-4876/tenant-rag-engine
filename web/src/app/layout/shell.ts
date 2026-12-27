@@ -31,7 +31,9 @@ import { Button } from '../shared/ui';
         </nav>
 
         <div class="ml-auto flex items-center gap-3">
-          <span class="text-sm text-ink-muted">{{ auth.user()?.displayName }}</span>
+          <span class="hidden text-sm text-ink-muted md:inline">{{
+            auth.user()?.displayName
+          }}</span>
           <button uiButton variant="ghost" size="sm" (click)="auth.signOut()">Sign out</button>
         </div>
       </div>
