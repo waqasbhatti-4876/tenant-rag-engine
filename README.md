@@ -166,5 +166,4 @@ pull request.
 - Fix the parsing, retrieval and table problems above, then measure again.
 - Finish reviewing the golden questions, and evaluate the second demo company (30 questions).
 - Compare the LLM judge with human scores.
-- Create the storage bucket and demo data automatically.
 - There is no hosted demo. The app runs locally with your own API keys.
