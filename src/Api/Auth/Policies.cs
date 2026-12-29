@@ -13,4 +13,13 @@ public static class Policies
         nameof(UserRole.TenantAdmin),
         nameof(UserRole.PlatformAdmin),
     ];
+
+    /// <summary>Decide on a due diligence proposal (POC 2, 04 §1). Never on a run they started.</summary>
+    public const string Reviewer = nameof(Reviewer);
+
+    public static readonly string[] ReviewerRoles =
+    [
+        nameof(UserRole.TenantReviewer),
+        .. TenantAdminRoles,
+    ];
 }

@@ -144,7 +144,8 @@ builder
 builder
     .Services.AddAuthorizationBuilder()
     .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
-    .AddPolicy(Policies.TenantAdmin, policy => policy.RequireRole(Policies.TenantAdminRoles));
+    .AddPolicy(Policies.TenantAdmin, policy => policy.RequireRole(Policies.TenantAdminRoles))
+    .AddPolicy(Policies.Reviewer, policy => policy.RequireRole(Policies.ReviewerRoles));
 
 var app = builder.Build();
 

@@ -8,7 +8,7 @@ using Testcontainers.PostgreSql;
 namespace TenantRag.Infrastructure.IntegrationTests.Fixtures;
 
 /// <summary>
-/// Starts a real Postgres (same image + same init script as compose.yaml), runs the migrations
+/// Starts a real Postgres (same image + same init scripts as compose.yaml), runs the migrations
 /// as migrator, and builds the app's real DI container connected as app_user.
 /// One container per test class; thrown away afterwards.
 /// </summary>
@@ -16,6 +16,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 {
     private const string MigratorPassword = "test-migrator-pw";
     private const string AppUserPassword = "test-app-user-pw";
+    private const string McpAppPassword = "test-mcp-app-pw";
 
     private readonly PostgreSqlContainer _container = new PostgreSqlBuilder(
         "pgvector/pgvector:pg18"
@@ -24,13 +25,15 @@ public sealed class PostgresFixture : IAsyncLifetime
         .WithEnvironment("MIGRATOR_PASSWORD", MigratorPassword)
         .WithEnvironment("APP_USER_PASSWORD", AppUserPassword)
         .WithEnvironment("REPORTING_PASSWORD", "test-reporting-pw")
+        .WithEnvironment("MCP_APP_PASSWORD", McpAppPassword)
         .WithResourceMapping(
-            FilePath.Of(InitScriptPath()),
+            DirectoryPath.Of(InitScriptsPath()),
             DirectoryPath.Of("/docker-entrypoint-initdb.d/")
         )
         .Build();
 
     private ServiceProvider _services = null!;
+    private ServiceProvider _mcpServices = null!;
 
     public string MigratorConnectionString => ConnectionStringFor("migrator", MigratorPassword);
 
@@ -45,16 +48,26 @@ public sealed class PostgresFixture : IAsyncLifetime
             await migratorDb.Database.MigrateAsync();
         }
 
-        _services = new ServiceCollection()
-            .AddLogging() // services that log(AuthService) need an ILogger; nothing is written
-            .AddInfrastructure(ConnectionStringFor("app_user", AppUserPassword))
-            .BuildServiceProvider(validateScopes: true);
+        _services = BuildServices(AppUserConnectionString);
+        _mcpServices = BuildServices(ConnectionStringFor("mcp_app", McpAppPassword));
     }
 
+    private static ServiceProvider BuildServices(string connectionString) =>
+        new ServiceCollection()
+            .AddLogging() // services that log(AuthService) need an ILogger; nothing is written
+            .AddInfrastructure(connectionString)
+            .BuildServiceProvider(validateScopes: true);
+
     /// <summary>A DI scope = one request or job. Pass a tenant to act as that tenant.</summary>
-    public AsyncServiceScope CreateScope(Guid? tenantId = null)
+    public AsyncServiceScope CreateScope(Guid? tenantId = null) => CreateScope(_services, tenantId);
+
+    /// <summary>The same, but connected as mcp_app: with the rights of the MCP server.</summary>
+    public AsyncServiceScope CreateMcpScope(Guid? tenantId = null) =>
+        CreateScope(_mcpServices, tenantId);
+
+    private static AsyncServiceScope CreateScope(ServiceProvider services, Guid? tenantId)
     {
-        var scope = _services.CreateAsyncScope();
+        var scope = services.CreateAsyncScope();
         if (tenantId is { } id)
         {
             scope.ServiceProvider.GetRequiredService<TenantContext>().SetTenant(id);
@@ -75,6 +88,8 @@ public sealed class PostgresFixture : IAsyncLifetime
     {
         if (_services is not null)
             await _services.DisposeAsync();
+        if (_mcpServices is not null)
+            await _mcpServices.DisposeAsync();
 
         await _container.DisposeAsync();
     }
@@ -84,7 +99,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         + $"Database=tenantrag;Username={username};Password={password}";
 
     /// <summary>Walks up from the test's bin folder to the repo root (where TenantRag.slnx lives).</summary>
-    private static string InitScriptPath()
+    private static string InitScriptsPath()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (
@@ -98,6 +113,6 @@ public sealed class PostgresFixture : IAsyncLifetime
         if (directory is null)
             throw new InvalidOperationException("Repo root (TenantRag.slnx) not found.");
 
-        return Path.Combine(directory.FullName, "deploy", "postgres", "init", "01-roles.sh");
+        return Path.Combine(directory.FullName, "deploy", "postgres", "init");
     }
 }

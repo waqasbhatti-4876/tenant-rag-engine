@@ -137,18 +137,8 @@ public sealed class AgentTablesTests(PostgresFixture db)
             Now,
             _deal.Id
         );
-        await SaveAsync(
-            document,
-            link,
-            sale,
-            run,
-            step,
-            agentEvent,
-            finding,
-            approval,
-            decision,
-            audit
-        );
+        await SaveAsync(document, link, sale, run, step, agentEvent, finding, approval, audit);
+        await SaveAsync(decision);
 
         await using var scope = db.CreateScope(_tenant.Id);
         var context = Context(scope);
@@ -447,21 +437,22 @@ public sealed class AgentTablesTests(PostgresFixture db)
     }
 
     [Theory]
-    [InlineData("DELETE FROM tenants")]
-    [InlineData("DELETE FROM deals")]
-    [InlineData("DELETE FROM agent_runs")]
-    [InlineData("DELETE FROM approvals")]
+    [InlineData("DELETE FROM tenants WHERE id = {0}")]
+    [InlineData("DELETE FROM deals WHERE tenant_id = {0}")]
+    [InlineData("DELETE FROM agent_runs WHERE tenant_id = {0}")]
+    [InlineData("DELETE FROM approvals WHERE tenant_id = {0}")]
     public async Task Nothing_can_be_deleted_from_under_a_decision(string sql)
     {
         var run = NewRun();
         run.TryTakeLease("w", Now, Minute);
         var approval = NewApproval(run);
         approval.Approve(run, _reviewer.Id, "Agreed", Now);
-        await SaveAsync(run, approval, DealDecision.Record(run, approval, Now));
+        await SaveAsync(run, approval);
+        await SaveAsync(DealDecision.Record(run, approval, Now));
 
-        await using var scope = db.CreateScope(_tenant.Id);
+        await using var owner = db.CreateMigrationContext(); // even who owns the tables cannot
         var error = await Assert.ThrowsAsync<PostgresException>(() =>
-            Context(scope).Database.ExecuteSqlRawAsync(sql, Ct)
+            owner.Database.ExecuteSqlRawAsync(sql, [_tenant.Id], Ct)
         );
 
         // Restrict has its own code; a plain foreign key reports the other one.
@@ -497,14 +488,16 @@ public sealed class AgentTablesTests(PostgresFixture db)
         Assert.Single(await Context(scope).AuditEntries.ToListAsync(Ct));
     }
 
-    // ---- Helpers. All as app_user, under RLS. ----
+    // ---- Helpers. As app_user, under RLS. Only mcp_app may write a decision. ----
 
     private static AppDbContext Context(AsyncServiceScope scope) =>
         scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
     private async Task SaveAsync(params object[] entities)
     {
-        await using var scope = db.CreateScope(_tenant.Id);
+        await using var scope = entities is [DealDecision]
+            ? db.CreateMcpScope(_tenant.Id)
+            : db.CreateScope(_tenant.Id);
         Context(scope).AddRange(entities);
         await Context(scope).SaveChangesAsync(Ct);
     }
