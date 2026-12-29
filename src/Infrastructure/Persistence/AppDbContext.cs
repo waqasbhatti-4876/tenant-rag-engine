@@ -1,14 +1,18 @@
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
 using TenantRag.Application.Tenancy;
+using TenantRag.Domain.Agents;
+using TenantRag.Domain.Audit;
 using TenantRag.Domain.Chat;
 using TenantRag.Domain.Chunks;
 using TenantRag.Domain.Common;
+using TenantRag.Domain.Deals;
 using TenantRag.Domain.Documents;
 using TenantRag.Domain.Evals;
 using TenantRag.Domain.Tenants;
 using TenantRag.Domain.Usage;
 using TenantRag.Domain.Users;
+using TenantRag.Infrastructure.Agents;
 
 namespace TenantRag.Infrastructure.Persistence;
 
@@ -31,6 +35,17 @@ public sealed class AppDbContext(
     public DbSet<GoldenQuestion> GoldenQuestions => Set<GoldenQuestion>();
     public DbSet<EvalRun> EvalRuns => Set<EvalRun>();
     public DbSet<EvalResult> EvalResults => Set<EvalResult>();
+    public DbSet<Deal> Deals => Set<Deal>();
+    public DbSet<DealDocument> DealDocuments => Set<DealDocument>();
+    public DbSet<PropertySale> PropertySales => Set<PropertySale>();
+    public DbSet<AgentRun> AgentRuns => Set<AgentRun>();
+    public DbSet<AgentStep> AgentSteps => Set<AgentStep>();
+    public DbSet<AgentEvent> AgentEvents => Set<AgentEvent>();
+    public DbSet<WorkflowCheckpoint> WorkflowCheckpoints => Set<WorkflowCheckpoint>();
+    public DbSet<Finding> Findings => Set<Finding>();
+    public DbSet<Approval> Approvals => Set<Approval>();
+    public DbSet<DealDecision> DealDecisions => Set<DealDecision>();
+    public DbSet<AuditEntry> AuditEntries => Set<AuditEntry>();
 
     // Read by the query filters on every query (EF re-evaluates it per DbContext instance).
     private Guid? CurrentTenantId => tenantContext.TenantId;

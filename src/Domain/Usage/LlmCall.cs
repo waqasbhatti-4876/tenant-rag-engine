@@ -10,6 +10,9 @@ public sealed class LlmCall : Entity, ITenantOwned
 {
     public Guid TenantId { get; private set; }
     public Guid? MessageId { get; private set; }
+
+    /// <summary>The due diligence run that made this call; null for everything else.</summary>
+    public Guid? RunId { get; private set; }
     public LlmPurpose Purpose { get; private set; }
     public string Model { get; private set; } = null!;
     public int InputTokens { get; private set; }
@@ -38,7 +41,8 @@ public sealed class LlmCall : Entity, ITenantOwned
         Guid? messageId = null,
         int cacheReadTokens = 0,
         int cacheWriteTokens = 0,
-        bool ownKey = false
+        bool ownKey = false,
+        Guid? runId = null
     )
     {
         if (tenantId == Guid.Empty)
@@ -65,6 +69,7 @@ public sealed class LlmCall : Entity, ITenantOwned
             LatencyMs = latencyMs,
             CreatedAt = now,
             OwnKey = ownKey,
+            RunId = runId,
         };
     }
 }
