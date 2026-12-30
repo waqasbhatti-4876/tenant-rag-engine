@@ -19,7 +19,8 @@ public static class Policies
 
     public static readonly string[] ReviewerRoles =
     [
-        nameof(UserRole.TenantReviewer),
-        .. TenantAdminRoles,
+        .. Enum.GetValues<UserRole>()
+            .Where(role => role.MayDecide())
+            .Select(role => role.ToString()),
     ];
 }
