@@ -43,14 +43,8 @@ public sealed class McpFactory : WebApplicationFactory<Program>, IAsyncLifetime
     public async Task<Scene> SeedAsync(Action<AgentRun>? prepare = null)
     {
         var tenant = Tenant.Create("Acme", $"acme-{Guid.CreateVersion7():N}", 10m, Now);
-        var analyst = User.Create(
-            tenant.Id,
-            $"{Guid.CreateVersion7():N}@acme.test",
-            "hash",
-            "Test",
-            UserRole.TenantUser,
-            Now
-        );
+        var analyst = NewUser(UserRole.TenantUser);
+        var reviewer = NewUser(UserRole.TenantReviewer);
         var deal = NewDeal("CF-4092");
         deal.StartReview();
         var valuation = NewDocument("b-valuation.pdf");
@@ -64,7 +58,17 @@ public sealed class McpFactory : WebApplicationFactory<Program>, IAsyncLifetime
         string[] agents = [AgentNames.Valuation, AgentNames.Compliance, AgentNames.Income];
 
         await using var migrator = _database.CreateMigrationContext();
-        migrator.AddRange(tenant, analyst, deal, valuation, kyc, otherDeal, otherDocument, run);
+        migrator.AddRange(
+            tenant,
+            analyst,
+            reviewer,
+            deal,
+            valuation,
+            kyc,
+            otherDeal,
+            otherDocument,
+            run
+        );
         migrator.AddRange(
             DealDocument.Link(tenant.Id, deal.Id, valuation.Id, DealDocumentKind.Valuation),
             DealDocument.Link(tenant.Id, deal.Id, kyc.Id, DealDocumentKind.Kyc),
@@ -75,7 +79,17 @@ public sealed class McpFactory : WebApplicationFactory<Program>, IAsyncLifetime
         );
         await migrator.SaveChangesAsync();
 
-        return new Scene(tenant.Id, deal.Id, run.Id, analyst.Id);
+        return new Scene(tenant.Id, deal.Id, run.Id, analyst.Id, reviewer.Id);
+
+        User NewUser(UserRole role) =>
+            User.Create(
+                tenant.Id,
+                $"{Guid.CreateVersion7():N}@acme.test",
+                "hash",
+                "Test",
+                role,
+                Now
+            );
 
         Deal NewDeal(string reference) =>
             Deal.Create(
@@ -139,6 +153,16 @@ public sealed class McpFactory : WebApplicationFactory<Program>, IAsyncLifetime
         );
     }
 
+    /// <summary>
+    /// Straight to the database as the migrator: RLS does not apply, but EF's tenant filter does, so
+    /// start each query with IgnoreQueryFilters().
+    /// </summary>
+    public async Task<T> DatabaseAsync<T>(Func<AppDbContext, Task<T>> action)
+    {
+        await using var migrator = _database.CreateMigrationContext();
+        return await action(migrator);
+    }
+
     /// <summary>The counts of the run and of one step.</summary>
     public async Task<(int Run, int Step)> CallsAsync(Scene scene, string agent)
     {
@@ -173,8 +197,15 @@ public sealed class McpFactory : WebApplicationFactory<Program>, IAsyncLifetime
     }
 }
 
-public sealed record Scene(Guid TenantId, Guid DealId, Guid RunId, Guid AnalystId)
+public sealed record Scene(Guid TenantId, Guid DealId, Guid RunId, Guid AnalystId, Guid ReviewerId)
 {
     public RunIdentity As(string agent, UserRole role = UserRole.TenantUser) =>
         new(TenantId, RunId, DealId, AnalystId, role, agent);
+
+    /// <summary>The Worker, after this scene's reviewer approved.</summary>
+    public RunIdentity AsExecutor() =>
+        As(AgentNames.Executor, UserRole.TenantReviewer) with
+        {
+            UserId = ReviewerId,
+        };
 }

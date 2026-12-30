@@ -103,7 +103,8 @@ builder
     .AddAuthorizationFilters()
     .WithMessageFilters(filters => filters.AddIncomingFilter(ToolFilters.AuditDenied))
     .WithRequestFilters(filters => filters.AddCallToolFilter(ToolFilters.CheckAndCount))
-    .WithTools<DealTools>(json);
+    .WithTools<DealTools>(json)
+    .WithTools<DecisionTools>(json);
 
 var app = builder.Build();
 

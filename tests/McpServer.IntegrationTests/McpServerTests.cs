@@ -92,14 +92,18 @@ public sealed class McpServerTests(McpFactory server) : IClassFixture<McpFactory
 
     // ---- What is refused ----
 
-    [Fact]
-    public async Task A_tool_that_is_not_in_the_token_is_refused_and_logged_but_not_counted()
+    [Theory]
+    [InlineData(AgentNames.Executor, ToolNames.GetDeal)]
+    [InlineData(AgentNames.Compliance, ToolNames.ExecuteDecision)]
+    public async Task A_tool_that_is_not_in_the_token_is_refused_and_logged_but_not_counted(
+        string agent,
+        string tool
+    )
     {
         var scene = await server.SeedAsync();
-        var executor = scene.As(AgentNames.Executor, UserRole.TenantReviewer);
 
         var error = await Assert.ThrowsAnyAsync<McpException>(() =>
-            CallAsync(executor, ToolNames.GetDeal)
+            CallAsync(scene.As(agent, UserRole.TenantReviewer), tool)
         );
 
         Assert.Contains("forbidden", error.Message, StringComparison.OrdinalIgnoreCase);
@@ -107,12 +111,12 @@ public sealed class McpServerTests(McpFactory server) : IClassFixture<McpFactory
         Assert.Equal(AuditAction.ToolDenied, entry.Action);
         Assert.Equal(AuditActorType.Agent, entry.ActorType);
         Assert.Equal((scene.DealId, scene.RunId), (entry.DealId!.Value, entry.RunId!.Value));
-        Assert.Equal(("execute", "get_deal"), AgentAndTool(entry));
+        Assert.Equal((agent, tool), AgentAndTool(entry));
         Assert.Equal((0, 0), await server.CallsAsync(scene, AgentNames.Compliance));
     }
 
     [Theory]
-    [InlineData(ToolNames.ExecuteDecision, ToolNames.ExecuteDecision)]
+    [InlineData(ToolNames.GetPropertyComparables, ToolNames.GetPropertyComparables)]
     // A name that the model made up, perhaps from a document, does not go in the log.
     [InlineData("secret text from a document", "unknown")]
     public async Task A_tool_that_the_server_does_not_have_is_refused_and_logged_too(

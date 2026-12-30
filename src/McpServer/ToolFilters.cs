@@ -61,6 +61,10 @@ public static class ToolFilters
             if (!MayCall(context, context.Params.Name))
                 return Refuse("You do not have this tool.");
 
+            // The limits are for models. An approved decision must not fail because they were busy.
+            if (context.Params.Name == ToolNames.ExecuteDecision)
+                return await next(context, ct);
+
             var counter = context.Services!.GetRequiredService<ToolCallCounter>();
             return await counter.TryCountAsync(ct) is { } refusal
                 ? Refuse(refusal)
