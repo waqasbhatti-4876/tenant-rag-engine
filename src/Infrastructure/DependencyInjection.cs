@@ -39,13 +39,14 @@ namespace TenantRag.Infrastructure;
 
 public static class DependencyInjection
 {
-    /// <param name="appConnectionString">Connection as app_user (never migrator or postgres).</param>
-    public static IServiceCollection AddInfrastructure(
+    /// <summary>Only the database, limited to the tenant of the request or job. Enough for the MCP server.</summary>
+    /// <param name="connectionString">Connection as app_user or mcp_app (never migrator or postgres).</param>
+    public static IServiceCollection AddDatabase(
         this IServiceCollection services,
-        string appConnectionString
+        string connectionString
     )
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(appConnectionString);
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
 
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<TenantContext>();
@@ -55,10 +56,21 @@ public static class DependencyInjection
         services.AddDbContext<AppDbContext>(
             (sp, options) =>
             {
-                AppDbContextOptions.Configure(options, appConnectionString);
+                AppDbContextOptions.Configure(options, connectionString);
                 options.AddInterceptors(sp.GetRequiredService<TenantConnectionInterceptor>());
             }
         );
+
+        return services;
+    }
+
+    /// <param name="appConnectionString">Connection as app_user (never migrator or postgres).</param>
+    public static IServiceCollection AddInfrastructure(
+        this IServiceCollection services,
+        string appConnectionString
+    )
+    {
+        services.AddDatabase(appConnectionString);
 
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddScoped<IAuthService, AuthService>();

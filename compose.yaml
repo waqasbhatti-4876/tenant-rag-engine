@@ -180,7 +180,33 @@ services:
       parser:
         condition: service_started
     restart: unless-stopped
-
+  # The tools of the agents (POC 2). Its own database role and signing key, and none of the other secrets.
+  mcp:
+    build:
+      context: .
+      target: mcp
+    profiles: ["app"]
+    environment:
+      ConnectionStrings__McpApp: "Host=postgres;Database=tenantrag;Username=mcp_app;Password=${MCP_APP_PASSWORD};GSS Encryption Mode=Disable"
+      Mcp__SigningKey: ${MCP_SIGNING_KEY:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://aspire-dashboard:18889
+    # No ports, and not on Caddy's network: only the Worker needs it
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # The same as for the Api
+      test:
+        - CMD-SHELL
+        - >-
+          bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 &&
+          printf "GET /health/live HTTP/1.0\r\n\r\n" >&3 &&
+          head -n 1 <&3 | grep -q " 200 "'
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
   # Caddy with the built Angular app: serves the app and passes /api and /hubs to the Api
   web:
     build: ./web

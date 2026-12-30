@@ -46,7 +46,8 @@ jobs:
         run: dotnet test --project tests/Infrastructure.IntegrationTests --no-build
       - name: Api tests
         run: dotnet test --project tests/Api.IntegrationTests --no-build
-
+      - name: MCP server tests
+        run: dotnet test --project tests/McpServer.IntegrationTests --no-build
       - name: Vulnerable packages (08 T10)
         run: |
           dotnet list package --vulnerable --include-transitive | tee vulnerable.txt

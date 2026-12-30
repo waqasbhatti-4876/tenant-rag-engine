@@ -10,4 +10,13 @@ public static class ToolNames
 
     /// <summary>The only one that changes something. No model ever gets it.</summary>
     public const string ExecuteDecision = "execute_decision";
+
+    public static readonly IReadOnlyList<string> All =
+    [
+        GetDeal,
+        SearchDealDocuments,
+        GetPropertyComparables,
+        CalculateLoanMetrics,
+        ExecuteDecision,
+    ];
 }

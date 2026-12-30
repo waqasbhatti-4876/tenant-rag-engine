@@ -12,6 +12,9 @@
   <Folder Name="/src/Infrastructure/">
     <Project Path="src/Infrastructure/TenantRag.Infrastructure.csproj" />
   </Folder>
+  <Folder Name="/src/McpServer/">
+    <Project Path="src/McpServer/TenantRag.McpServer.csproj" />
+  </Folder>
   <Folder Name="/src/Worker/">
     <Project Path="src/Worker/TenantRag.Worker.csproj" />
   </Folder>
@@ -27,5 +30,8 @@
   </Folder>
   <Folder Name="/tests/Infrastructure.IntegrationTests/">
     <Project Path="tests/Infrastructure.IntegrationTests/TenantRag.Infrastructure.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/tests/McpServer.IntegrationTests/">
+    <Project Path="tests/McpServer.IntegrationTests/TenantRag.McpServer.IntegrationTests.csproj" />
   </Folder>
 </Solution>

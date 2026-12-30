@@ -38,6 +38,7 @@ public sealed class PostgresFixture : IAsyncLifetime
     public string MigratorConnectionString => ConnectionStringFor("migrator", MigratorPassword);
 
     public string AppUserConnectionString => ConnectionStringFor("app_user", AppUserPassword);
+    public string McpAppConnectionString => ConnectionStringFor("mcp_app", McpAppPassword);
 
     public async ValueTask InitializeAsync()
     {
@@ -49,7 +50,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         }
 
         _services = BuildServices(AppUserConnectionString);
-        _mcpServices = BuildServices(ConnectionStringFor("mcp_app", McpAppPassword));
+        _mcpServices = BuildServices(McpAppConnectionString);
     }
 
     private static ServiceProvider BuildServices(string connectionString) =>
